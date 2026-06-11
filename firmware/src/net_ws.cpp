@@ -22,7 +22,10 @@ static uint8_t *staging = nullptr;
 static size_t stagingSize = 0;
 
 static void handleCommand(const char *msg) {
-  if (strstr(msg, "\"pan\"")) {
+  if (strstr(msg, "\"pan_delta\"")) {
+    const char *p = strstr(msg, "\"delta\"");
+    if (p && (p = strchr(p, ':'))) servoNudge(atoi(p + 1));
+  } else if (strstr(msg, "\"pan\"")) {
     const char *p = strstr(msg, "\"angle\"");
     if (p && (p = strchr(p, ':'))) servoSetTarget(atoi(p + 1));
   } else if (strstr(msg, "\"snapshot\"")) {

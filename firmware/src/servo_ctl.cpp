@@ -22,6 +22,8 @@ void servoBegin() {
 
 void servoSetTarget(int deg) { targetDeg = constrain(deg, 0, 180); }
 
+void servoNudge(int delta) { servoSetTarget(targetDeg + delta); }
+
 void servoTick() {
   if (currentDeg == targetDeg) return;
   int d = targetDeg - currentDeg;
