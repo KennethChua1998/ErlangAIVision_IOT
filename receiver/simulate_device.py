@@ -158,6 +158,9 @@ async def rx_task(ws, sim):
         if cmd.get("cmd") == "pan":
             sim.pan_target = max(0, min(180, int(cmd.get("angle", 90))))
             print(f"pan -> {sim.pan_target}")
+        elif cmd.get("cmd") == "pan_delta":
+            sim.pan_target = max(0, min(180, sim.pan_target + int(cmd.get("delta", 0))))
+            print(f"pan -> {sim.pan_target}")
         elif cmd.get("cmd") == "snapshot":
             sim.snap_pending = True
             print("snapshot requested")

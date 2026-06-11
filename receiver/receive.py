@@ -7,6 +7,8 @@ fps/latency overlay, plays audio, prints health. Keys: a/d pan, s snapshot, q qu
 import argparse
 import asyncio
 import json
+import queue
+import threading
 import time
 from collections import deque
 
@@ -21,6 +23,7 @@ WINDOW = "SentinelEdge"
 
 latest = {"jpeg": None, "drift_ms": 0.0, "bytes": 0}
 snapshot_jpeg = None
+cmd_q = queue.Queue()
 audio_chunks = deque()
 frame_times = deque(maxlen=200)
 ts_offset = None
@@ -100,12 +103,17 @@ def fps_now():
     return sum(1 for t in frame_times if t > cutoff)
 
 
+def stdin_reader():
+    while True:
+        try:
+            cmd_q.put(input().strip().lower())
+        except EOFError:
+            return
+
+
 async def ui_loop():
     global snapshot_jpeg
     pan = 90
-    waiting = np.zeros((240, 320, 3), dtype=np.uint8)
-    cv2.putText(waiting, "waiting for device...", (40, 120),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.5, (200, 200, 200), 1)
     while True:
         if latest["jpeg"] is not None:
             img = cv2.imdecode(np.frombuffer(latest["jpeg"], np.uint8), cv2.IMREAD_COLOR)
@@ -114,7 +122,16 @@ async def ui_loop():
                 cv2.putText(img, text, (5, 15), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (0, 255, 0), 1)
                 cv2.imshow(WINDOW, img)
         else:
-            cv2.imshow(WINDOW, waiting)
+            status = np.zeros((240, 320, 3), dtype=np.uint8)
+            if client is not None:
+                cv2.putText(status, "device connected (no video)", (25, 110),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 1)
+            else:
+                cv2.putText(status, "waiting for device...", (40, 110),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.5, (200, 200, 200), 1)
+            cv2.putText(status, f"pan target: {pan}   a/d=pan s=snap q=quit", (15, 140),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.4, (150, 150, 150), 1)
+            cv2.imshow(WINDOW, status)
 
         if snapshot_jpeg is not None:
             name = f"snapshot_{int(time.time())}.jpg"
@@ -123,17 +140,35 @@ async def ui_loop():
             print("saved", name)
             snapshot_jpeg = None
 
+        # commands from the video window (keys) or the terminal (typed lines)
         key = cv2.waitKey(1) & 0xFF
+        cmd = None
         if key == ord("q"):
             return
-        if key == ord("a"):
-            pan = max(0, pan - 10)
-            await send_cmd({"cmd": "pan", "angle": pan})
-        elif key == ord("d"):
-            pan = min(180, pan + 10)
-            await send_cmd({"cmd": "pan", "angle": pan})
-        elif key == ord("s"):
-            await send_cmd({"cmd": "snapshot"})
+        if key in (ord("a"), ord("d"), ord("s")):
+            cmd = chr(key)
+        while not cmd_q.empty():
+            cmd = cmd_q.get()
+        if cmd in ("q", "quit"):
+            return
+        if cmd is not None:
+            tail = "" if client else "   <- NO DEVICE CONNECTED, not sent"
+            if cmd in ("a", "d"):
+                pan = max(0, min(180, pan + (10 if cmd == "d" else -10)))
+                print(f"cmd: pan -> {pan}{tail}")
+                await send_cmd({"cmd": "pan", "angle": pan})
+            elif cmd.startswith("pan"):
+                try:
+                    pan = max(0, min(180, int(cmd.split()[1])))
+                    print(f"cmd: pan -> {pan}{tail}")
+                    await send_cmd({"cmd": "pan", "angle": pan})
+                except (IndexError, ValueError):
+                    print("usage: pan <0-180>")
+            elif cmd in ("s", "snap", "snapshot"):
+                print(f"cmd: snapshot{tail}")
+                await send_cmd({"cmd": "snapshot"})
+            elif cmd:
+                print("commands: pan <0-180> | a | d | s | q")
 
         await asyncio.sleep(0.005)
 
@@ -151,8 +186,11 @@ async def main():
         stream = None
         print(f"audio output unavailable ({e}) - video only")
 
+    threading.Thread(target=stdin_reader, daemon=True).start()
+
     async with websockets.serve(handler, "0.0.0.0", args.port, max_size=None):
         print(f"listening on ws://0.0.0.0:{args.port}")
+        print("type commands here: pan <0-180> | a | d | s | q  (Enter to send)")
         await ui_loop()
 
     if stream:
