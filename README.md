@@ -6,10 +6,10 @@ Supported boards (one codebase, pick at build time):
 
 | env | board | notes |
 |---|---|---|
-| `nano_esp32` | Arduino Nano ESP32 (ABX00083) | ESP32-S3, 8 MB PSRAM, camera hand-wired — see [docs/WIRING.md](docs/WIRING.md) |
-| `esp32cam` | AI-Thinker ESP32-CAM | camera socketed, flash via USB-TTL (GPIO0→GND) |
-| `xiao_s3` | Seeed XIAO ESP32-S3 Sense | camera + PDM mic onboard — least wiring of all |
+| `xiao_s3` | **Seeed XIAO ESP32-S3 Sense (our board)** | camera + PDM mic onboard, zero wiring except the servo — default env |
 | `wokwi` | Wokwi emulator (no hardware) | runs the real firmware in VS Code — see [docs/SIMULATION.md](docs/SIMULATION.md) |
+| `nano_esp32` | Arduino Nano ESP32 (ABX00083) | fallback; camera hand-wired — see [docs/WIRING.md](docs/WIRING.md) |
+| `esp32cam` | AI-Thinker ESP32-CAM | fallback; camera socketed, flash via USB-TTL (GPIO0→GND) |
 
 ## Quickstart
 
@@ -22,14 +22,14 @@ python receive.py
 ```
 
 Shows the video window with fps/latency overlay, plays audio, prints health lines.
-Keys: `a`/`d` pan ±10°, `s` snapshot to `snapshot_<ts>.jpg`, `q` quit.
+Control by typing in the terminal (`pan <0-180>` | `a`/`d` ±10° | `s` snapshot | `q` quit) or with the same keys in the video window.
 
 **2. Firmware:**
 
 ```
 cd firmware
 copy src\secrets.h.example src\secrets.h   # then edit: WiFi creds + laptop IP
-pio run -e nano_esp32 -t upload            # or -e esp32cam
+pio run -t upload                          # defaults to xiao_s3
 ```
 
 **3. No hardware yet? Two options — see [docs/SIMULATION.md](docs/SIMULATION.md):**
@@ -42,6 +42,8 @@ pio run -e nano_esp32 -t upload            # or -e esp32cam
 Uplink binary: `[1B type][4B uint32 LE timestamp_ms][payload]`
 `0x01` JPEG frame · `0x02` PCM chunk (20 ms, 640 B, int16 mono 16 kHz) · `0x03` health JSON · `0x04` snapshot JPEG
 
-Downlink text JSON: `{"cmd":"pan","angle":0-180}` · `{"cmd":"snapshot"}`
+Downlink text JSON: `{"cmd":"pan","angle":0-180}` · `{"cmd":"pan_delta","delta":±deg}` · `{"cmd":"snapshot"}`
+
+Full contract (framing, health fields, pan semantics, code examples): [docs/PROTOCOL.md](docs/PROTOCOL.md)
 
 Bring-up order, latency tuning, and failure modes: [docs/WIRING.md](docs/WIRING.md).

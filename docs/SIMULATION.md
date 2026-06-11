@@ -30,7 +30,7 @@ Each run:
 
 Expected: serial monitor shows boot + WiFi connect, the receiver prints `device connected` and 1 Hz health lines (`cam:0, mic:...` — no camera model, that's correct), and pressing `a`/`d` in the receiver window rotates the servo in the Wokwi diagram. Kill and restart the receiver to watch the firmware's reconnect logic.
 
-The `wokwi` env builds the Nano pin profile on a generic ESP32-S3 devkit board definition — same code paths, no DFU/pin-remap quirks in the emulator.
+The `wokwi` env builds the **XIAO S3 Sense pin profile** (our board) on a generic ESP32-S3 devkit board definition — same code paths; the virtual servo sits on GPIO1 to match.
 
 ## Python device simulator
 
