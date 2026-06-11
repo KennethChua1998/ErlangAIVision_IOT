@@ -2,6 +2,21 @@
 
 Low-latency WebSocket push of OV2640 MJPEG video + INMP441 16 kHz PCM audio from an ESP32 to a laptop receiver. The ESP32 is the WebSocket **client**; the laptop runs the server. Pan-servo control, on-demand snapshots, and a 1 Hz health heartbeat ride the same socket.
 
+## Where this fits
+
+This repo is the device tier of [SentinelEdge](docs/SPEC.md) — a runtime-configurable surveillance system (Qwen Cloud Global AI Hackathon, Track 5):
+
+```
+ESP32 (T1) ──dials──▶ edge laptop (T2) ──dials──▶ cloud backend (T3) ◀── web/mobile app (T4)
+  this repo            YOLO/YAMNet +               Qwen-Agent + MCP        agent CRUD,
+                       local Qwen triage,          (qwen3-vl-plus),        live view,
+                       command relay               OSS, alerts             pan buttons
+```
+
+The device is LAN-only and dials **one** outbound WebSocket to T2. Everything — video, audio, health up; pan/snapshot commands down — rides that socket. Pan commands can originate from the app (T4), from the cloud model's `pan_camera` MCP tool, or from T2 itself; all of them funnel through T2's relay onto the same socket, and the firmware neither knows nor cares who sent them. Guardrails (rate limits, max pans per event, manual-overrides-auto, audit log) are deliberately backend/relay responsibilities — the firmware stays dumb.
+
+The full team spec is at [docs/SPEC.md](docs/SPEC.md). It still describes the device's original HTTP-pull API — what's actually built is the WebSocket protocol in [docs/PROTOCOL.md](docs/PROTOCOL.md), which is the contract to code against.
+
 Supported boards (one codebase, pick at build time):
 
 | env | board | notes |
