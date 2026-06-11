@@ -1,0 +1,107 @@
+#include "net_ws.h"
+#include <Arduino.h>
+#include <WiFi.h>
+#include <WebSocketsClient.h>
+#include "protocol.h"
+#include "servo_ctl.h"
+#include "camera_task.h"
+
+#if __has_include("secrets.h")
+#include "secrets.h"
+#else
+#warning "secrets.h not found - building with secrets.h.example placeholders"
+#include "secrets.h.example"
+#endif
+
+static WebSocketsClient ws;
+static SemaphoreHandle_t txMutex;
+static volatile bool wsUp = false;
+
+// staging buffer: header + payload must be one contiguous sendBIN call
+static uint8_t *staging = nullptr;
+static size_t stagingSize = 0;
+
+static void handleCommand(const char *msg) {
+  if (strstr(msg, "\"pan\"")) {
+    const char *p = strstr(msg, "\"angle\"");
+    if (p && (p = strchr(p, ':'))) servoSetTarget(atoi(p + 1));
+  } else if (strstr(msg, "\"snapshot\"")) {
+    cameraRequestSnapshot();
+  }
+}
+
+static void onWsEvent(WStype_t type, uint8_t *payload, size_t len) {
+  switch (type) {
+    case WStype_CONNECTED:
+      wsUp = true;
+      Serial.printf("[net] ws connected to %s:%d - streaming\n", WS_HOST, WS_PORT);
+      break;
+    case WStype_DISCONNECTED:
+      if (wsUp) Serial.println("[net] ws disconnected - retrying");
+      wsUp = false;
+      break;
+    case WStype_TEXT: {
+      char buf[128];
+      size_t n = len < sizeof(buf) - 1 ? len : sizeof(buf) - 1;
+      memcpy(buf, payload, n);
+      buf[n] = 0;
+      handleCommand(buf);
+      break;
+    }
+    default:
+      break;
+  }
+}
+
+void netBegin() {
+  txMutex = xSemaphoreCreateMutex();
+
+  stagingSize = 64 * 1024;
+  staging = (uint8_t *)(psramFound() ? ps_malloc(stagingSize) : nullptr);
+  if (!staging) {
+    stagingSize = 24 * 1024;
+    staging = (uint8_t *)malloc(stagingSize);
+  }
+
+  Serial.printf("[net] wifi: %s  ws target: %s:%d\n", WIFI_SSID, WS_HOST, WS_PORT);
+  WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false);  // WIFI_PS_NONE - latency over power
+  WiFi.begin(WIFI_SSID, WIFI_PASS);
+
+  ws.begin(WS_HOST, WS_PORT, WS_PATH);
+  ws.onEvent(onWsEvent);
+  ws.setReconnectInterval(1000);
+  ws.enableHeartbeat(15000, 3000, 2);
+}
+
+void netLoop() {
+  static uint32_t lastWifiKick = 0;
+  static bool wifiWasUp = false;
+  bool wifiUp = WiFi.status() == WL_CONNECTED;
+  if (wifiUp && !wifiWasUp)
+    Serial.printf("[net] wifi up, ip %s\n", WiFi.localIP().toString().c_str());
+  wifiWasUp = wifiUp;
+  if (!wifiUp && millis() - lastWifiKick > 5000) {
+    lastWifiKick = millis();
+    WiFi.reconnect();
+  }
+  if (xSemaphoreTake(txMutex, pdMS_TO_TICKS(20)) == pdTRUE) {
+    ws.loop();
+    xSemaphoreGive(txMutex);
+  }
+}
+
+bool netConnected() { return wsUp; }
+
+bool netSendFrame(uint8_t type, const uint8_t *payload, size_t len) {
+  if (!wsUp || !staging || len + PROTO_HEADER_LEN > stagingSize) return false;
+  if (xSemaphoreTake(txMutex, pdMS_TO_TICKS(100)) != pdTRUE) return false;
+  bool ok = false;
+  if (wsUp) {
+    protoWriteHeader(staging, type, millis());
+    memcpy(staging + PROTO_HEADER_LEN, payload, len);
+    ok = ws.sendBIN(staging, len + PROTO_HEADER_LEN);
+  }
+  xSemaphoreGive(txMutex);
+  return ok;
+}

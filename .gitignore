@@ -1,0 +1,6 @@
+.pio/
+firmware/src/secrets.h
+__pycache__/
+*.pyc
+.venv/
+snapshot_*.jpg
