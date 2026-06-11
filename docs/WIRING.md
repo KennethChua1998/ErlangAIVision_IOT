@@ -40,6 +40,8 @@ Flashing: USB-TTL TX→U0R, RX→U0T, GPIO0→GND while pressing RST to enter th
 
 ## Profile C (primary) — Seeed XIAO ESP32-S3 Sense
 
+Board reference: https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/
+
 Camera (OV2640 on the Sense expansion board) and PDM mic are **onboard — zero wiring**. Pins are fixed in `boards.h` (camera: XCLK=10, SIOD=40, SIOC=39, D0–D7=15/17/18/16/14/12/11/48, VSYNC=38, HREF=47, PCLK=13; mic: PDM CLK=42, DATA=41).
 
 | Function | XIAO label | GPIO | Notes |
