@@ -14,6 +14,7 @@ Device tier (Role 4) of SentinelEdge, a 4-person Qwen Cloud Global AI Hackathon 
 - `pio run -t upload` in `firmware/` — default env is `xiao_s3` (Seeed XIAO ESP32-S3 Sense, the board we own). Other envs: `wokwi` (emulator), `nano_esp32`, `esp32cam` (fallbacks).
 - `firmware/src/secrets.h` (gitignored, copy from `secrets.h.example`): WiFi creds + receiver IP.
 - Receiver harness: `python receiver/receive.py` (WS server on :8765). `receiver/simulate_device.py` fakes the device using the laptop webcam/mic.
+- `receiver/` split: `device_hub.py` owns the socket (no UI, no policy) · `receive.py` human harness · `llm_tools.py` agent tools + MCP server, holds the demo-grade guardrails (clamp + rate limits) · `test_tools.py` loopback test (`python receiver/test_tools.py`, needs only `websockets`).
 - No hardware: Wokwi setup in `firmware/wokwi.toml` + `diagram.json` — see [docs/SIMULATION.md](docs/SIMULATION.md).
 
 ## Conventions

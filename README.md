@@ -52,6 +52,16 @@ pio run -t upload                          # defaults to xiao_s3
 - **Wokwi** (`pio run -e wokwi` + the Wokwi VS Code extension) — emulates the **real C++ firmware**: WiFi, protocol, health, pan commands moving a virtual servo.
 - **Python device simulator** (`python receiver/simulate_device.py`) — same wire protocol with real video+audio from the laptop webcam/mic (or synthetic feeds), for developing the edge tier against actual media.
 
+## LLM tools
+
+[receiver/llm_tools.py](receiver/llm_tools.py) exposes the device to an agent as tools — `pan_camera` (absolute/relative), `get_live_snapshot`, `get_health` — with the relay-side guardrails the firmware deliberately omits (angle clamping, one pan per 5 s, one snapshot per 2 s).
+
+```
+python receiver/llm_tools.py        # MCP server on stdio (Claude, Qwen-Agent, ...)
+```
+
+Or skip MCP and import `TOOL_SCHEMAS` + `call_tool` for OpenAI-style function calling (Ollama/Qwen). Both paths and the interactive harness share the socket logic in [receiver/device_hub.py](receiver/device_hub.py). Loopback test: `python receiver/test_tools.py`.
+
 ## Wire protocol (one socket)
 
 Uplink binary: `[1B type][4B uint32 LE timestamp_ms][payload]`
