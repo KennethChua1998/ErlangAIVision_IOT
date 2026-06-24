@@ -11,10 +11,12 @@ static volatile bool camOk = false;
 static volatile uint32_t fpsCount = 0;
 
 static void cameraTask(void *) {
+  TickType_t lastWake = xTaskGetTickCount();
   for (;;) {
     camera_fb_t *fb = esp_camera_fb_get();
     if (!fb) {
       vTaskDelay(pdMS_TO_TICKS(100));
+      lastWake = xTaskGetTickCount();
       continue;
     }
     uint8_t type = FRAME_VIDEO;
@@ -22,9 +24,16 @@ static void cameraTask(void *) {
       type = FRAME_SNAPSHOT;
       snapPending = false;
     }
-    if (netSendFrame(type, fb->buf, fb->len)) fpsCount++;
+    if (netSendFrame(type, fb->buf, fb->len, NET_VIDEO_SEND_WAIT_MS)) fpsCount++;
     esp_camera_fb_return(fb);
-    if (!netConnected()) vTaskDelay(pdMS_TO_TICKS(50));
+    if (!netConnected()) {
+      vTaskDelay(pdMS_TO_TICKS(50));
+      lastWake = xTaskGetTickCount();
+    } else if (CAM_FRAME_INTERVAL_MS > 0) {
+      // period cap, not additive delay: if encode+send already filled the
+      // interval, this returns immediately and we run at link speed.
+      vTaskDelayUntil(&lastWake, pdMS_TO_TICKS(CAM_FRAME_INTERVAL_MS));
+    }
   }
 }
 
@@ -61,6 +70,16 @@ void cameraTaskStart() {
     log_e("camera init failed 0x%x - streaming audio/health only", err);
     return;
   }
+  sensor_t *s = esp_camera_sensor_get();
+  if (s) {
+    s->set_gainceiling(s, CAM_GAINCEILING);
+    s->set_vflip(s, CAM_VFLIP);
+    s->set_hmirror(s, CAM_HMIRROR);
+    s->set_whitebal(s, 1);    // auto white balance
+    s->set_exposure_ctrl(s, 1);  // AEC
+    s->set_gain_ctrl(s, 1);   // AGC
+  }
+
   camOk = true;
   xTaskCreatePinnedToCore(cameraTask, "cam", 6144, nullptr, 5, nullptr, 1);
 }

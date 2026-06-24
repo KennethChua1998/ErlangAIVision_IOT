@@ -1,7 +1,7 @@
 """Interactive receiver/test harness for the SentinelEdge device tier.
 
 Shows video with fps/latency overlay, plays audio, prints health.
-Keys: a/d pan, s snapshot, q quit (video window or terminal).
+Keys: a/d pan, w/s tilt, x snapshot, q quit (video window or terminal).
 """
 
 import argparse
@@ -18,6 +18,8 @@ import sounddevice as sd
 from device_hub import DeviceHub
 
 WINDOW = "SentinelEdge"
+TILT_MIN = 0
+TILT_MAX = 180
 
 hub = DeviceHub()
 cmd_q = queue.Queue()
@@ -57,12 +59,13 @@ def stdin_reader():
 
 async def ui_loop():
     pan = 90
+    tilt = 90
     while True:
         if hub.latest["jpeg"] is not None:
             img = cv2.imdecode(np.frombuffer(hub.latest["jpeg"], np.uint8), cv2.IMREAD_COLOR)
             if img is not None:
                 text = (f"{hub.fps_now()} fps  {hub.latest['bytes'] / 1024:.1f} kB  "
-                        f"d{hub.latest['drift_ms']:+.0f} ms  pan {pan}")
+                        f"d{hub.latest['drift_ms']:+.0f} ms  pan {pan} tilt {tilt}")
                 cv2.putText(img, text, (5, 15), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (0, 255, 0), 1)
                 cv2.imshow(WINDOW, img)
         else:
@@ -73,7 +76,7 @@ async def ui_loop():
             else:
                 cv2.putText(status, "waiting for device...", (40, 110),
                             cv2.FONT_HERSHEY_SIMPLEX, 0.5, (200, 200, 200), 1)
-            cv2.putText(status, f"pan target: {pan}   a/d=pan s=snap q=quit", (15, 140),
+            cv2.putText(status, f"pan {pan} tilt {tilt}   a/d=pan w/s=tilt x=snap q=quit", (15, 140),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.4, (150, 150, 150), 1)
             cv2.imshow(WINDOW, status)
 
@@ -89,7 +92,7 @@ async def ui_loop():
         cmd = None
         if key == ord("q"):
             return
-        if key in (ord("a"), ord("d"), ord("s")):
+        if key in (ord("a"), ord("d"), ord("w"), ord("s"), ord("x")):
             cmd = chr(key)
         while not cmd_q.empty():
             cmd = cmd_q.get()
@@ -101,6 +104,10 @@ async def ui_loop():
                 pan = max(0, min(180, pan + (10 if cmd == "d" else -10)))
                 print(f"cmd: pan -> {pan}{tail}")
                 await hub.send_cmd({"cmd": "pan", "angle": pan})
+            elif cmd in ("w", "s"):
+                tilt = max(TILT_MIN, min(TILT_MAX, tilt + (10 if cmd == "w" else -10)))
+                print(f"cmd: tilt -> {tilt}{tail}")
+                await hub.send_cmd({"cmd": "tilt", "angle": tilt})
             elif cmd.startswith("pan"):
                 try:
                     pan = max(0, min(180, int(cmd.split()[1])))
@@ -108,11 +115,18 @@ async def ui_loop():
                     await hub.send_cmd({"cmd": "pan", "angle": pan})
                 except (IndexError, ValueError):
                     print("usage: pan <0-180>")
-            elif cmd in ("s", "snap", "snapshot"):
+            elif cmd.startswith("tilt"):
+                try:
+                    tilt = max(TILT_MIN, min(TILT_MAX, int(cmd.split()[1])))
+                    print(f"cmd: tilt -> {tilt}{tail}")
+                    await hub.send_cmd({"cmd": "tilt", "angle": tilt})
+                except (IndexError, ValueError):
+                    print(f"usage: tilt <{TILT_MIN}-{TILT_MAX}>")
+            elif cmd == "x" or cmd in ("snap", "snapshot"):
                 print(f"cmd: snapshot{tail}")
                 await hub.send_cmd({"cmd": "snapshot"})
             elif cmd:
-                print("commands: pan <0-180> | a | d | s | q")
+                print("commands: pan <0-180> | tilt <45-135> | a | d | w | s | x | q")
 
         await asyncio.sleep(0.005)
 
@@ -137,7 +151,7 @@ async def main():
 
     async with hub.serve(args.port):
         print(f"listening on ws://0.0.0.0:{args.port}")
-        print("type commands here: pan <0-180> | a | d | s | q  (Enter to send)")
+        print("type commands here: pan <0-180> | tilt <45-135> | a | d | w | s | x | q  (Enter to send)")
         await ui_loop()
 
     if stream:

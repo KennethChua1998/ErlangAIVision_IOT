@@ -10,7 +10,7 @@ The timestamp is the device's `millis()` — use it for inter-frame timing/laten
 
 | Type | Name | Payload | Rate |
 |---|---|---|---|
-| `0x01` | video | JPEG image (QVGA 320×240) | ~25 fps (whatever the link sustains; stale frames are dropped, never queued) |
+| `0x01` | video | JPEG image (CIF 400×296) | ~30 fps (whatever the link sustains; stale frames are dropped, never queued) |
 | `0x02` | audio | 640 bytes = 320 samples, int16 LE mono 16 kHz (20 ms) | 50/s |
 | `0x03` | health | UTF-8 JSON (below) | 1/s |
 | `0x04` | snapshot | JPEG image — sent once in response to a `snapshot` command, in place of the next video frame | on demand |

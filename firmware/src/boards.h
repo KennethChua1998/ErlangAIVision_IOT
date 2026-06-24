@@ -25,7 +25,9 @@
 #define MIC_PIN_WS      2
 #define MIC_PIN_SD     13
 
-#define SERVO_PIN      14
+#define SERVO_X_PIN    14
+#define SERVO_Y_PIN    15
+#define SERVO_PIN      SERVO_X_PIN
 #define STATUS_LED_PIN 48
 #define STATUS_LED_ACTIVE_LOW 0
 
@@ -54,7 +56,9 @@
 #define MIC_PIN_CLK    42
 #define MIC_PIN_DATA   41
 
-#define SERVO_PIN       1   // XIAO D0
+#define SERVO_X_PIN     2   // XIAO D1
+#define SERVO_Y_PIN     4   // XIAO D3
+#define SERVO_PIN       SERVO_X_PIN
 #define STATUS_LED_PIN 21
 #define STATUS_LED_ACTIVE_LOW 1
 
@@ -83,7 +87,9 @@
 #define MIC_PIN_WS     15
 #define MIC_PIN_SD      2
 
-#define SERVO_PIN      13
+#define SERVO_X_PIN    13
+#define SERVO_Y_PIN    14
+#define SERVO_PIN      SERVO_X_PIN
 #define STATUS_LED_PIN 33
 #define STATUS_LED_ACTIVE_LOW 1
 

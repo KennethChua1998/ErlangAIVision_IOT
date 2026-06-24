@@ -24,8 +24,8 @@ except ImportError:
     sd = None
 
 FRAME_VIDEO, FRAME_AUDIO, FRAME_HEALTH, FRAME_SNAPSHOT = 1, 2, 3, 4
-W, H = 320, 240
-SCENE_W = 960  # synthetic scene is wider than the frame; pan crops a window
+W, H = 400, 296  # matches firmware CIF contract (PROTOCOL.md)
+SCENE_W = 1200  # synthetic scene is wider than the frame; pan crops a window
 AUDIO_RATE = 16000
 CHUNK = 320  # 20 ms
 

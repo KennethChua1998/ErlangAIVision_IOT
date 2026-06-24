@@ -12,6 +12,60 @@ static void ledSet(bool on) {
   digitalWrite(STATUS_LED_PIN, STATUS_LED_ACTIVE_LOW ? !on : on);
 }
 
+#if USB_SERVO_DEBUG
+static char serialLine[64];
+static size_t serialLineLen = 0;
+
+static void printUsbHelp() {
+  Serial.println("USB_SERVO_DEBUG mode: WiFi/camera/audio disabled");
+  Serial.println("Commands:");
+  Serial.println("  pan <0-180>");
+  Serial.printf("  tilt <%d-%d>\n", SERVO_TILT_MIN_DEG, SERVO_TILT_MAX_DEG);
+  Serial.println("  center");
+  Serial.println("  status");
+}
+
+static void handleSerialCommand(char *line) {
+  char *cmd = strtok(line, " \t");
+  char *arg = strtok(nullptr, " \t");
+  if (!cmd) return;
+
+  if (!strcmp(cmd, "pan") && arg) {
+    int deg = atoi(arg);
+    servoSetPanTarget(deg);
+    Serial.printf("pan target -> %d\n", servoPanTargetAngle());
+  } else if (!strcmp(cmd, "tilt") && arg) {
+    int deg = atoi(arg);
+    servoSetTiltTarget(deg);
+    Serial.printf("tilt target -> %d (clamped %d-%d)\n", servoTiltTargetAngle(), SERVO_TILT_MIN_DEG, SERVO_TILT_MAX_DEG);
+  } else if (!strcmp(cmd, "center")) {
+    servoSetPanTarget(SERVO_HOME_DEG);
+    servoSetTiltTarget(SERVO_HOME_DEG);
+    Serial.printf("pan/tilt target -> %d\n", SERVO_HOME_DEG);
+  } else if (!strcmp(cmd, "status")) {
+    Serial.printf("pan=%d/%d tilt=%d/%d heap=%lu\n", servoPanAngle(), servoPanTargetAngle(), servoTiltAngle(), servoTiltTargetAngle(), (unsigned long)ESP.getFreeHeap());
+  } else if (!strcmp(cmd, "help") || !strcmp(cmd, "?")) {
+    printUsbHelp();
+  } else {
+    Serial.println("unknown command; type help");
+  }
+}
+
+static void serialLoop() {
+  while (Serial.available()) {
+    char c = (char)Serial.read();
+    if (c == '\r') continue;
+    if (c == '\n') {
+      serialLine[serialLineLen] = 0;
+      handleSerialCommand(serialLine);
+      serialLineLen = 0;
+    } else if (serialLineLen < sizeof(serialLine) - 1) {
+      serialLine[serialLineLen++] = c;
+    }
+  }
+}
+#endif
+
 void setup() {
   Serial.begin(115200);
   pinMode(STATUS_LED_PIN, OUTPUT);
@@ -20,12 +74,18 @@ void setup() {
   Serial.printf("SentinelEdge T1 boot - psram: %u bytes\n", ESP.getPsramSize());
 
   servoBegin();
+#if USB_SERVO_DEBUG
+  WiFi.mode(WIFI_OFF);
+  ledSet(true);
+  printUsbHelp();
+#else
   netBegin();
 #if defined(WOKWI_EMULATION)
   Serial.println("WOKWI_EMULATION: camera/mic disabled (peripherals not emulated)");
 #else
   audioTaskStart();
   cameraTaskStart();
+#endif
 #endif
 }
 
@@ -34,22 +94,32 @@ void loop() {
   static bool blink = false;
   uint32_t now = millis();
 
+#if USB_SERVO_DEBUG
+  serialLoop();
+#else
   netLoop();
+#endif
 
   if (now - lastServo >= 20) {
     lastServo = now;
     servoTick();
   }
 
+#if USB_SERVO_DEBUG
+  if (now - lastHealth >= 1000) {
+    lastHealth = now;
+    Serial.printf("status pan=%d/%d tilt=%d/%d\n", servoPanAngle(), servoPanTargetAngle(), servoTiltAngle(), servoTiltTargetAngle());
+  }
+#else
   if (now - lastHealth >= HEALTH_PERIOD_MS) {
     lastHealth = now;
-    char js[192];
+    char js[224];
     int n = snprintf(js, sizeof(js),
-        "{\"rssi\":%d,\"fps\":%lu,\"uptime\":%lu,\"pan\":%d,\"heap\":%lu,\"psram\":%lu,\"cam\":%d,\"mic\":%d}",
+        "{\"rssi\":%d,\"fps\":%lu,\"uptime\":%lu,\"pan\":%d,\"tilt\":%d,\"heap\":%lu,\"psram\":%lu,\"cam\":%d,\"mic\":%d}",
         WiFi.RSSI(), (unsigned long)cameraTakeFpsCount(), (unsigned long)(now / 1000),
-        servoAngle(), (unsigned long)ESP.getFreeHeap(), (unsigned long)ESP.getFreePsram(),
+        servoPanAngle(), servoTiltAngle(), (unsigned long)ESP.getFreeHeap(), (unsigned long)ESP.getFreePsram(),
         (int)cameraOk(), (int)audioOk());
-    netSendFrame(FRAME_HEALTH, (const uint8_t *)js, n);
+    netSendFrame(FRAME_HEALTH, (const uint8_t *)js, n, NET_HEALTH_SEND_WAIT_MS);
   }
 
   // LED: fast blink = WiFi connecting, slow blink = WS down, solid = streaming
@@ -60,6 +130,7 @@ void loop() {
   } else {
     ledSet(true);
   }
+#endif
 
   delay(1);
 }

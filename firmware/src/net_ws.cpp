@@ -16,19 +16,42 @@
 static WebSocketsClient ws;
 static SemaphoreHandle_t txMutex;
 static volatile bool wsUp = false;
+static bool wsStarted = false;
 
 // staging buffer: header + payload must be one contiguous sendBIN call
 static uint8_t *staging = nullptr;
 static size_t stagingSize = 0;
+static void printWifiScan() {
+  Serial.println("[net] scanning wifi for configured ssid...");
+  int count = WiFi.scanNetworks(false, true);
+  bool found = false;
+  for (int i = 0; i < count; ++i) {
+    if (WiFi.SSID(i) == WIFI_SSID) {
+      found = true;
+      Serial.printf("[net] found ssid channel=%d rssi=%d auth=%d bssid=%s\n",
+          WiFi.channel(i), WiFi.RSSI(i), (int)WiFi.encryptionType(i), WiFi.BSSIDstr(i).c_str());
+    }
+  }
+  if (!found) {
+    Serial.printf("[net] ssid not found: %s\n", WIFI_SSID);
+  }
+  WiFi.scanDelete();
+}
 
 static void handleCommand(const char *msg) {
-  if (strstr(msg, "\"pan_delta\"")) {
-    const char *p = strstr(msg, "\"delta\"");
-    if (p && (p = strchr(p, ':'))) servoNudge(atoi(p + 1));
-  } else if (strstr(msg, "\"pan\"")) {
-    const char *p = strstr(msg, "\"angle\"");
-    if (p && (p = strchr(p, ':'))) servoSetTarget(atoi(p + 1));
-  } else if (strstr(msg, "\"snapshot\"")) {
+  if (strstr(msg, "pan_delta")) {
+    const char *p = strstr(msg, "delta");
+    if (p && (p = strchr(p, ':'))) servoNudgePan(atoi(p + 1));
+  } else if (strstr(msg, "pan")) {
+    const char *p = strstr(msg, "angle");
+    if (p && (p = strchr(p, ':'))) servoSetPanTarget(atoi(p + 1));
+  } else if (strstr(msg, "tilt_delta")) {
+    const char *p = strstr(msg, "delta");
+    if (p && (p = strchr(p, ':'))) servoNudgeTilt(atoi(p + 1));
+  } else if (strstr(msg, "tilt")) {
+    const char *p = strstr(msg, "angle");
+    if (p && (p = strchr(p, ':'))) servoSetTiltTarget(atoi(p + 1));
+  } else if (strstr(msg, "snapshot")) {
     cameraRequestSnapshot();
   }
 }
@@ -59,7 +82,7 @@ static void onWsEvent(WStype_t type, uint8_t *payload, size_t len) {
 void netBegin() {
   txMutex = xSemaphoreCreateMutex();
 
-  stagingSize = 64 * 1024;
+  stagingSize = 96 * 1024;   // headroom for busy VGA JPEG frames; oversized frames are dropped, not split
   staging = (uint8_t *)(psramFound() ? ps_malloc(stagingSize) : nullptr);
   if (!staging) {
     stagingSize = 24 * 1024;
@@ -67,11 +90,12 @@ void netBegin() {
   }
 
   Serial.printf("[net] wifi: %s  ws target: %s:%d\n", WIFI_SSID, WS_HOST, WS_PORT);
+  WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);  // WIFI_PS_NONE - latency over power
+  WiFi.setTxPower(WIFI_POWER_19_5dBm);  // max TX power: fewer retransmits = less stream jitter
+  printWifiScan();
   WiFi.begin(WIFI_SSID, WIFI_PASS);
-
-  ws.begin(WS_HOST, WS_PORT, WS_PATH);
   ws.onEvent(onWsEvent);
   ws.setReconnectInterval(1000);
   ws.enableHeartbeat(15000, 3000, 2);
@@ -81,24 +105,36 @@ void netLoop() {
   static uint32_t lastWifiKick = 0;
   static bool wifiWasUp = false;
   bool wifiUp = WiFi.status() == WL_CONNECTED;
-  if (wifiUp && !wifiWasUp)
-    Serial.printf("[net] wifi up, ip %s\n", WiFi.localIP().toString().c_str());
+
+  if (wifiUp && !wifiWasUp) {
+    Serial.printf("[net] wifi up, ip %s, connecting ws %s:%d\n", WiFi.localIP().toString().c_str(), WS_HOST, WS_PORT);
+    if (xSemaphoreTake(txMutex, pdMS_TO_TICKS(100)) == pdTRUE) {
+      ws.begin(WS_HOST, WS_PORT, WS_PATH);
+      wsStarted = true;
+      xSemaphoreGive(txMutex);
+    }
+  } else if (!wifiUp && wifiWasUp) {
+    Serial.println("[net] wifi down - ws paused");
+    wsUp = false;
+    wsStarted = false;
+  }
   wifiWasUp = wifiUp;
+
   if (!wifiUp && millis() - lastWifiKick > 5000) {
     lastWifiKick = millis();
     WiFi.reconnect();
   }
-  if (xSemaphoreTake(txMutex, pdMS_TO_TICKS(20)) == pdTRUE) {
+
+  if (wifiUp && wsStarted && xSemaphoreTake(txMutex, pdMS_TO_TICKS(20)) == pdTRUE) {
     ws.loop();
     xSemaphoreGive(txMutex);
   }
 }
-
 bool netConnected() { return wsUp; }
 
-bool netSendFrame(uint8_t type, const uint8_t *payload, size_t len) {
+bool netSendFrame(uint8_t type, const uint8_t *payload, size_t len, uint32_t waitMs) {
   if (!wsUp || !staging || len + PROTO_HEADER_LEN > stagingSize) return false;
-  if (xSemaphoreTake(txMutex, pdMS_TO_TICKS(100)) != pdTRUE) return false;
+  if (xSemaphoreTake(txMutex, pdMS_TO_TICKS(waitMs)) != pdTRUE) return false;
   bool ok = false;
   if (wsUp) {
     protoWriteHeader(staging, type, millis());

@@ -17,7 +17,7 @@ static void audioTask(void *) {
     size_t got = 0;
     if (i2s_read(MIC_I2S_PORT, pcm, sizeof(pcm), &got, portMAX_DELAY) != ESP_OK || got == 0)
       continue;
-    if (netConnected()) netSendFrame(FRAME_AUDIO, (const uint8_t *)pcm, got);
+    if (netConnected()) netSendFrame(FRAME_AUDIO, (const uint8_t *)pcm, got, NET_AUDIO_SEND_WAIT_MS);
   }
 }
 
@@ -37,7 +37,7 @@ static void audioTask(void *) {
       else if (v < INT16_MIN) v = INT16_MIN;
       pcm[i] = (int16_t)v;
     }
-    if (netConnected()) netSendFrame(FRAME_AUDIO, (const uint8_t *)pcm, n * sizeof(int16_t));
+    if (netConnected()) netSendFrame(FRAME_AUDIO, (const uint8_t *)pcm, n * sizeof(int16_t), NET_AUDIO_SEND_WAIT_MS);
   }
 }
 
