@@ -27,7 +27,6 @@
 
 #define SERVO_X_PIN    14
 #define SERVO_Y_PIN    15
-#define SERVO_PIN      SERVO_X_PIN
 #define STATUS_LED_PIN 48
 #define STATUS_LED_ACTIVE_LOW 0
 
@@ -58,7 +57,6 @@
 
 #define SERVO_X_PIN     2   // XIAO D1
 #define SERVO_Y_PIN     4   // XIAO D3
-#define SERVO_PIN       SERVO_X_PIN
 #define STATUS_LED_PIN 21
 #define STATUS_LED_ACTIVE_LOW 1
 
@@ -89,10 +87,9 @@
 
 #define SERVO_X_PIN    13
 #define SERVO_Y_PIN    14
-#define SERVO_PIN      SERVO_X_PIN
 #define STATUS_LED_PIN 33
 #define STATUS_LED_ACTIVE_LOW 1
 
 #else
-#error "Define BOARD_PROFILE_NANO_ESP32 or BOARD_PROFILE_ESP32CAM"
+#error "Define a board profile: BOARD_PROFILE_XIAO_S3_SENSE, BOARD_PROFILE_NANO_ESP32, or BOARD_PROFILE_ESP32CAM"
 #endif

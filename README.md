@@ -43,13 +43,37 @@ python receive.py
 A video window opens with an fps/latency overlay; audio plays and health lines are printed.
 Commands work from the terminal or the video window: `pan <0-180>`, `a`/`d` to pan ±10°, `s` for a snapshot, `q` to quit.
 
+For backend-connected operation, run the headless bridge instead of the
+interactive receiver:
+
+```
+cd receiver
+set SENTINELEDGE_API_BASE_URL=http://localhost:8000
+python edge_bridge.py
+```
+
+The bridge waits for your real ESP32 to dial in at `ws://<laptop-ip>:8765/`. If no
+`SENTINELEDGE_EDGE_TOKEN` or `--edge-token` is provided, it adopts the token from the
+app pairing QR after the camera connects. It sends device heartbeats to the FastAPI backend, pulls active agent configs, and relays
+backend WebSocket commands (`pan`, `tilt`, `snapshot`) to the firmware. After the
+bridge starts, power or reset the ESP32 with `WS_HOST` set to the laptop IP.
+
 **2. Flash the firmware:**
 
 ```
 cd firmware
-copy src\secrets.h.example src\secrets.h   # then edit: WiFi credentials + laptop IP
+copy src\secrets.h.example src\secrets.h   # optional fallback (Wokwi / no-QR builds)
 pio run -t upload                          # defaults to xiao_s3
 ```
+
+**QR provisioning (no secrets.h editing for Wi-Fi):** on first boot with no
+saved config the device enters **pairing mode** and scans the QR shown by the
+app (**Cameras → Add camera**). The QR carries Wi-Fi SSID/password + the
+receiver (laptop) IP + port `8765` + the camera edge token; the device saves it to NVS and reboots into
+stream mode. Hold the **BOOT button at reset** to wipe the saved config and
+re-pair. `secrets.h` remains the fallback when nothing is provisioned (and for
+Wokwi, which has no camera). Provisioning pulls in `ArduinoJson` +
+`ESP32QRCodeReader` and uses the `huge_app` partition (see `platformio.ini`).
 
 **3. No hardware yet?** Two options, both covered in [docs/SIMULATION.md](docs/SIMULATION.md):
 
@@ -68,6 +92,66 @@ python receiver/llm_tools.py
 
 For OpenAI-style function calling (Ollama/Qwen) instead, import `TOOL_SCHEMAS` and `call_tool` from the same file. Both paths share the socket logic in [receiver/device_hub.py](receiver/device_hub.py), which is also what the interactive harness uses. A loopback self-test is available with `python receiver/test_tools.py`.
 
+## Testing the stream end to end
+
+Two transports feed the same bridge: the WiFi WebSocket (default `xiao_s3` env,
+device dials in on `:8765`) and USB-CDC serial (`usb_stream` env, device tethered
+by USB). The bridge ([receiver/edge_bridge.py](receiver/edge_bridge.py)) serves a
+local MJPEG preview on `:8766` and forwards frames to the backend, so you can test
+at three levels. USB transport design: [docs/USB_PIVOT_PLAN.md](docs/USB_PIVOT_PLAN.md).
+
+### 1. Receiver unit / loopback tests (no hardware)
+
+```
+cd receiver
+python test_edge_bridge.py     # translation, device relay, and command paths
+python test_tools.py           # llm_tools loopback
+```
+
+### 2. Bridge local preview on `:8766` (confirm frames before the cloud hop)
+
+USB path (real device):
+
+```
+cd firmware && pio run -e usb_stream -t upload     # flash the USB-CDC stream build
+cd ..\receiver
+python edge_bridge.py --serial-port COM5           # use your board's COM port
+```
+
+No hardware (WiFi/WS path) — run the bridge as a WS server and feed it the laptop
+webcam simulator (this exercises the bridge→backend path, not the USB hop):
+
+```
+python edge_bridge.py                              # WS server on :8765
+python simulate_device.py --synthetic              # fake device, no webcam needed
+```
+
+Then, on the laptop, check:
+
+- `http://localhost:8766/health` → `device_connected: true`, `has_frame: true`, `fps_received` > 0
+- `http://localhost:8766/snapshot.jpg` → one clean frame
+- `http://localhost:8766/video.mjpg` → live MJPEG
+
+On the USB path the bridge logs a per-2s integrity line,
+`[serial] frames good=… bad=… (…% dropped)`. A high `bad%` means truncated
+base64 lines (a "cracked"/flickering image); shrink each line by lowering
+`CAM_FRAME_INTERVAL_MS` or the frame size in [firmware/src/config.h](firmware/src/config.h).
+
+### 3. Full chain to the backend + app
+
+Point the bridge at the running backend with the device's edge token (shown in the
+app's **Cameras → Add camera** dialog):
+
+```
+python edge_bridge.py --serial-port COM5 \
+    --api-base-url http://localhost:8000 --edge-token se_edge_xxx
+```
+
+The backend fans the frames out to the Flutter live view. For the app/backend side,
+see `SentinelEdge-Fullstack/README.md` → "Live Video". For a deployed backend, pass
+the `https://…` URL instead — the bridge upgrades the relay sockets to `wss://`
+automatically; no other change.
+
 ## Wire protocol
 
 Everything rides one socket.
@@ -78,3 +162,5 @@ Everything rides one socket.
 
 The full contract (framing, health fields, pan semantics, code examples) is in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 Bring-up order, latency tuning, and failure modes are in [docs/WIRING.md](docs/WIRING.md).
+
+

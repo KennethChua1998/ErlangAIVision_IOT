@@ -34,10 +34,6 @@ void servoBegin() {
   writeDeg(SERVO_Y_LEDC_CH, SERVO_TILT_INVERT ? 180 - tiltCurrentDeg : tiltCurrentDeg);
 }
 
-void servoSetTarget(int deg) { servoSetPanTarget(deg); }
-
-void servoNudge(int delta) { servoNudgePan(delta); }
-
 void servoSetPanTarget(int deg) { panTargetDeg = constrain(deg, SERVO_PAN_MIN_DEG, SERVO_PAN_MAX_DEG); }
 
 void servoSetTiltTarget(int deg) { tiltTargetDeg = constrain(deg, SERVO_TILT_MIN_DEG, SERVO_TILT_MAX_DEG); }
@@ -50,8 +46,6 @@ void servoTick() {
   stepToward(panCurrentDeg, panTargetDeg, SERVO_X_LEDC_CH, false);
   stepToward(tiltCurrentDeg, tiltTargetDeg, SERVO_Y_LEDC_CH, SERVO_TILT_INVERT);
 }
-
-int servoAngle() { return servoPanAngle(); }
 
 int servoPanAngle() { return panCurrentDeg; }
 
