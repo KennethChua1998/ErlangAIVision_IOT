@@ -4,3 +4,4 @@ __pycache__/
 *.pyc
 .venv/
 snapshot_*.jpg
+receiver/.edge_console.local.json

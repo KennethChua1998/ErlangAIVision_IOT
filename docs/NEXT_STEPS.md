@@ -1,8 +1,8 @@
-# Device Tier — Next Steps
+# Device Tier - Next Steps
 
-Roadmap for `SentinelEdge_IOT` (T1 firmware + T2 bridge) toward the hackathon
-demo. Deadline ~**Jul 9 2026** (verify on the official rules page); today is
-~Jun 25, so plan against **~2 weeks**.
+Roadmap for `SentinelEdge_IOT` (T1 firmware + T2 edge laptop bridge) toward the
+hackathon demo. Deadline is assumed to be around **July 9, 2026**; as of
+**June 26, 2026**, plan against roughly two weeks.
 
 Companion docs: [USB_PIVOT_PLAN.md](USB_PIVOT_PLAN.md) (USB transport design),
 [PROTOCOL.md](PROTOCOL.md) (WiFi wire format), [SPEC.md](SPEC.md) (team spec).
@@ -10,125 +10,207 @@ Companion docs: [USB_PIVOT_PLAN.md](USB_PIVOT_PLAN.md) (USB transport design),
 ## Where we are
 
 **Done**
-- USB-CDC streaming path built: firmware `usb_stream` env + `net_serial.cpp`;
-  bridge `serial_hub.py` + `edge_bridge.py --serial-port`. Both build envs
-  (`usb_stream`, `xiao_s3`) compile green.
-- Bridge serial path verified in isolation (fake port → `:8766` MJPEG + health +
-  command write). Frame-integrity guard added (rejects truncated JPEGs, logs
-  `good/bad`).
-- WiFi/QR path kept intact as a fallback (decision: keep for later).
-- Backend (`SentinelEdge-Fullstack`) already implements the relay the bridge
-  dials — the cloud chain needs no device-tier changes.
-- Local test recipe documented in both repos' READMEs; dead-code cleanup done.
+- USB-CDC streaming path is implemented: firmware `usb_stream` env +
+  `net_serial.cpp`; bridge `serial_hub.py` + `edge_bridge.py --serial-port`.
+- `usb_stream` firmware compile is green.
+- Bridge loopback tests pass:
+  - `python receiver/test_edge_bridge.py`
+  - `python receiver/test_tools.py`
+- Bridge serial path has frame-integrity guardrails: truncated JPEGs are rejected
+  and `[serial] frames good=... bad=...` is logged.
+- WiFi/QR path is kept as a fallback.
+- Backend (`SentinelEdge-Fullstack`) already has the edge relay endpoints the
+  bridge needs: heartbeat, active config pull, command WebSocket, and frame
+  stream WebSocket.
+- `SentinelEdge_IOT` git status is currently clean.
 
-**Not yet validated**
-- USB stream on **real hardware** end to end (the "cracked image" frame-loss
-  issue was last being diagnosed — the `good/bad` numbers were never confirmed).
-- Command path (pan/tilt/snapshot) over USB on hardware.
-- The full chain against a **deployed** (non-localhost) backend.
-- Current work is **uncommitted**; `firmware/usb_servo_test.py` shows as deleted.
-
----
-
-## P0 — demo-critical (do first)
-
-### 1. Confirm the USB stream is clean on real hardware
-- Flash `pio run -e usb_stream -t upload`, run `edge_bridge.py --serial-port COMx`.
-- Watch the `[serial] frames good=… bad=… (…% dropped)` line and
-  `http://localhost:8766/snapshot.jpg` + `/video.mjpg`.
-- **Done when:** `/video.mjpg` is smooth for ~5 min with `bad% < 5` and fps ≥ ~15.
-- **If `bad%` is high:** shrink each base64 line — raise `CAM_JPEG_QUALITY`
-  (smaller frame) or `CAM_FRAME_INTERVAL_MS` (fewer/sec) in
-  [config.h](../firmware/src/config.h); confirm the bridge enlarged the OS RX
-  buffer (`set_buffer_size`). Last resort: smaller `CAM_FRAME_SIZE`.
-
-### 2. Validate the command path over USB
-- From the app (or `POST /api/v1/devices/{id}/pan|tilt|snapshot`), confirm the
-  servo moves and a snapshot returns, through the backend → bridge → firmware.
-- **Done when:** app PTZ visibly moves the gimbal and `current_pan/tilt` converge
-  in the health line; snapshot returns bytes.
-
-### 3. Full chain locally (backend + app)
-- Use the README "Testing the stream end to end" §3 recipe: bridge
-  `--api-base-url http://localhost:8000 --edge-token …`, device shows **online**,
-  app live view plays.
-- **Done when:** the USB camera is visible in the Flutter live view, not just
-  `:8766`.
-
-### 4. Commit the work
-- Land the USB-pivot + cleanup as commits (suggest two: "USB-CDC transport" and
-  "dead-code cleanup + shared command parser").
-- Decide `firmware/usb_servo_test.py`: restore (`git checkout --`) or intentionally
-  drop. Don't leave it dangling.
-
-### 5. Judge-facing video simulator (no hardware)
-So a judge can see the live view without an ESP32 — and so we have a reliable
-fallback if the hardware flakes during judging. **Extend, don't duplicate:** the
-building blocks already exist.
-- `SentinelEdge-Fullstack/scripts/stream_simulator.py` — one command, pushes JPEG
-  frames straight to the backend `/edge/stream` + sends heartbeats (camera shows
-  online). Today it only renders a synthetic moving box.
-- `receiver/simulate_device.py` — feeds the bridge over WS from webcam/synthetic
-  (exercises the device tier, but needs the bridge running too).
-- **The gap:** feed a *real video file* so the demo looks like surveillance
-  footage. Add `--video <file>` (loop the clip) and `--webcam` to
-  `stream_simulator.py`, decode with OpenCV (already a receiver dep), re-encode
-  each frame as JPEG. Ship a short sample clip in-repo as the default.
-- **Recommended judge path:** the direct-to-backend simulator (one process, only
-  needs `--edge-token` + `--api-base-url`). Optionally also add `--video` to
-  `simulate_device.py` for a demo that shows the bridge in the loop.
-- **Done when:** a judge runs one command with the device's edge token against the
-  deployed backend and the app live view plays the chosen clip, camera online.
+**Not yet done / not yet validated**
+- Edge laptop setup has not been finalized as a repeatable demo runbook.
+- USB stream has not been validated on real ESP32 hardware end to end.
+- Pan/tilt/snapshot command path has not been validated over USB on hardware.
+- Full local chain has not been validated: ESP32 -> edge laptop bridge -> local
+  backend -> Flutter live view.
+- Full deployed chain has not been validated against a non-localhost backend.
+- Judge-facing video simulator still only renders a synthetic moving box; it
+  does not yet support a realistic `--video <file>` source.
+- USB unplug/replug resilience is not implemented; `SerialDeviceHub.serve()` opens
+  the port once and still needs reconnect handling.
 
 ---
 
-## P1 — reliability for a demo that won't flake
+## P0 - Demo-Critical
 
-### 5. Bridge resilience to USB unplug/replug
-- `SerialDeviceHub.serve()` opens the port once; if the device is unplugged,
-  `ser.read` raises and the reader task dies silently. Add a reconnect loop
-  (reopen the port on `SerialException`, mirror the backend loops' backoff).
-- **Done when:** unplug/replug the camera and the stream resumes without
-  restarting the bridge.
+### 1. Set up the edge laptop runbook
 
-### 6. Cloud deployment dry-run
-- Point the bridge at the **deployed** backend (`--api-base-url https://…`,
-  auto-upgrades to `wss://`). Coordinate the device row + edge token with the
-  backend owner.
-- **Done when:** the same live view works from the deployed app, not localhost.
+This is the immediate next step. The edge laptop is T2: it owns the USB serial
+connection to the ESP32 and dials outbound to the backend. Do not assume this is
+already handled just because the bridge code exists.
 
-### 7. Offline/health behavior
-- Confirm the app flips the camera to **offline** promptly when the bridge stops,
-  and back to **online** on reconnect (heartbeat cadence is 2 s).
+- Pick the actual demo laptop.
+- Install receiver dependencies:
+  ```powershell
+  cd SentinelEdge_IOT\receiver
+  python -m pip install -r requirements.txt
+  ```
+- Confirm serial ports before and after plugging in the ESP32:
+  ```powershell
+  [System.IO.Ports.SerialPort]::GetPortNames()
+  ```
+- Confirm the no-hardware bridge tests still pass on that laptop:
+  ```powershell
+  python test_edge_bridge.py
+  python test_tools.py
+  ```
+- Decide how the bridge will receive its device token:
+  - preferred for demo: pass `--edge-token se_edge_xxx` explicitly;
+  - optional: set `SENTINELEDGE_EDGE_TOKEN` in the shell.
+- Decide backend target for each demo mode:
+  - local: `--api-base-url http://localhost:8000`
+  - deployed: `--api-base-url https://<backend-host>`
+- Check Windows Firewall/network access for:
+  - local preview: `http://localhost:8766/video.mjpg`
+  - backend outbound WebSocket connections.
+- Write down the final one-command bridge launch for the demo laptop:
+  ```powershell
+  python edge_bridge.py --serial-port COMx --api-base-url http://localhost:8000 --edge-token se_edge_xxx
+  ```
+
+**Done when:** a fresh shell on the demo laptop can run the bridge command, local
+`:8766` health responds, and the operator knows the correct COM port, backend URL,
+and edge token source.
+
+### 2. Confirm the USB stream is clean on real hardware
+
+- Flash the USB firmware:
+  ```powershell
+  cd SentinelEdge_IOT\firmware
+  pio run -e usb_stream -t upload
+  ```
+- Run the bridge on the edge laptop:
+  ```powershell
+  cd ..\receiver
+  python edge_bridge.py --serial-port COMx
+  ```
+- Watch the `[serial] frames good=... bad=... (...% dropped)` line.
+- Check:
+  - `http://localhost:8766/health`
+  - `http://localhost:8766/snapshot.jpg`
+  - `http://localhost:8766/video.mjpg`
+
+**Done when:** `/video.mjpg` is smooth for about 5 minutes with `bad% < 5` and
+fps >= about 15.
+
+**If `bad%` is high:** shrink each base64 line by raising
+`CAM_JPEG_QUALITY` or increasing `CAM_FRAME_INTERVAL_MS` in
+[config.h](../firmware/src/config.h). Last resort: reduce `CAM_FRAME_SIZE`.
+
+### 3. Validate command path over USB
+
+- Start backend + app locally.
+- Run the edge bridge with backend auth:
+  ```powershell
+  python edge_bridge.py --serial-port COMx --api-base-url http://localhost:8000 --edge-token se_edge_xxx
+  ```
+- From the app or API, test:
+  - `POST /api/v1/devices/{id}/pan`
+  - `POST /api/v1/devices/{id}/tilt`
+  - `POST /api/v1/devices/{id}/snapshot`
+
+**Done when:** app PTZ visibly moves the gimbal, `current_pan/current_tilt`
+converge in health, and snapshot returns image bytes.
+
+### 4. Validate full local chain
+
+- Run backend locally.
+- Run Flutter app against the local backend.
+- Run bridge with `--api-base-url http://localhost:8000 --edge-token ...`.
+
+**Done when:** the USB camera is visible in the Flutter live view, not only in
+the bridge's `:8766` local preview.
+
+### 5. Build judge-facing video simulator
+
+This is the fallback if hardware flakes and a way for judges to see live video
+without an ESP32.
+
+- Extend `SentinelEdge-Fullstack/scripts/stream_simulator.py`.
+- Add:
+  - `--video <file>`: loop a realistic clip;
+  - `--webcam`: stream from laptop webcam;
+  - keep current synthetic mode as fallback.
+- Decode with OpenCV if available, re-encode each frame as JPEG, and push to the
+  existing `/api/v1/edge/stream` WebSocket.
+- Ship or document one short sample clip for demo use.
+
+**Done when:** one command with `--edge-token` and backend URL marks the camera
+online and the app live view plays realistic video.
 
 ---
 
-## P2 — later / if time allows
+## P1 - Demo Reliability
+
+### 6. Add USB unplug/replug recovery
+
+- Update `SerialDeviceHub.serve()` to reopen the serial port after
+  `serial.SerialException` or read failures.
+- Use a small backoff loop similar to the backend reconnect loops.
+- Preserve frame counters and health behavior across reconnects.
+
+**Done when:** unplugging and replugging the ESP32 resumes the stream without
+restarting the bridge.
+
+### 7. Cloud deployment dry-run
+
+- Coordinate with the backend owner for:
+  - deployed backend URL;
+  - registered device row;
+  - raw edge token for that device.
+- Run:
+  ```powershell
+  python edge_bridge.py --serial-port COMx --api-base-url https://<backend-host> --edge-token se_edge_xxx
+  ```
+
+**Done when:** the deployed app live view works through the cloud backend, not
+only through localhost.
+
+### 8. Offline/online health behavior
+
+- Stop the bridge and confirm the app marks the camera offline promptly.
+- Restart the bridge and confirm the app marks it online again.
+- Check that heartbeat cadence and `last_seen` update as expected.
+
+---
+
+## P2 - Later / If Time Allows
 
 - **Docs reconciliation:** add the USB serial line format (`V`/`S`/`H` + JSON
-  downlink) to [PROTOCOL.md](PROTOCOL.md) as a second transport, and note in the
-  README that two transports exist. Right now the serial format lives only in
-  USB_PIVOT_PLAN.md.
-- **VGA on USB:** USB has far more headroom than WiFi — once stable, try
-  `FRAMESIZE_VGA` for the `usb_stream` env for a sharper demo image.
-- **Audio:** deferred on USB (live view doesn't need it). Skip for the demo
-  unless the agent tier needs YAMNet input.
-- **USB-only strip (Tier A in USB_PIVOT_PLAN.md):** *deferred by decision* — WiFi
-  stays as a fallback. Revisit only if binary size or build complexity bites.
+  downlink) to [PROTOCOL.md](PROTOCOL.md) as a second transport. Right now the
+  serial format lives mainly in [USB_PIVOT_PLAN.md](USB_PIVOT_PLAN.md).
+- **VGA on USB:** once USB is stable, try `FRAMESIZE_VGA` for the `usb_stream`
+  env for a sharper demo image.
+- **Audio:** deferred on USB. Skip unless the agent tier needs YAMNet input for
+  the judged demo.
+- **USB-only strip:** deferred. WiFi stays as a fallback unless binary size or
+  build complexity becomes a real blocker.
 
 ---
 
-## Open decisions
-- **Demo transport:** USB (current plan) — keep WiFi only as a backup, or show
-  both?
-- **Backend deploy:** who/when, and the target URL for the bridge.
-- **`usb_servo_test.py`:** restore or drop.
+## Open Decisions
 
-## Known risks / gotchas
-- **Serial throughput differs per machine** — re-check `bad%` on the actual demo
-  laptop, not just the dev box.
-- **Port is exclusive** — close `pio device monitor` before starting the bridge.
-- **One camera per laptop** over USB (vs many dial-ins on WiFi) — fine for the
-  demo, note it.
-- **Repo is in OneDrive** — sync has already made a file vanish mid-session;
-  commit often and watch `git status`.
+- Which laptop is the final edge laptop?
+- Which COM port does the ESP32 use on that laptop?
+- Will the judged demo use local backend, deployed backend, or both?
+- Who owns the device registration and edge token handoff?
+- Is USB the only shown transport, or is WiFi kept as a visible backup?
+- What realistic sample video should the simulator use?
+
+## Known Risks / Gotchas
+
+- **Edge laptop setup is part of the product.** If T2 is not repeatable, the demo
+  is not ready even if firmware compiles.
+- **Serial throughput differs per machine.** Re-check `bad%` on the actual demo
+  laptop.
+- **Port is exclusive.** Close `pio device monitor` before starting the bridge.
+- **COM port names can change.** Re-check after unplug/replug or reboot.
+- **One camera per laptop over USB.** Fine for the demo, but note the limitation.
+- **Repo is in OneDrive.** Commit often and watch `git status`.
