@@ -11,7 +11,7 @@ and streams frames over USB-CDC serial. Everything upstream of the laptop bridge
 
 **Status (now implemented across two repos):** the T1 firmware (`usb_stream` env +
 `net_serial.cpp`) is in `SentinelEdgeT1_ESP32`; the bridge, hubs, and simulator are
-in `SentinelEdge_LaptopEdge/laptopedge/`, and the firmware debug viewers in the
+in `SentinelEdge_LaptopEdge/src/`, and the firmware debug viewers in the
 device repo's `tools/`.
 
 ## Why this is cheap
@@ -124,7 +124,7 @@ USB env (no WiFi bottleneck).
 
 ## 3. Receiver / bridge changes (T2)
 
-### New file: `laptopedge/serial_hub.py` — a `DeviceHub` look-alike
+### New file: `src/serial_hub.py` — a `DeviceHub` look-alike
 
 Same public surface the bridge uses, backed by `pyserial` (already a dep of
 `cam_serial_view.py`):
@@ -237,14 +237,14 @@ pivot to *work* — it's cleanup.
 - `lib_deps`: `links2004/WebSockets` (firmware no longer dials WS) and
   `ESP32QRCodeReader` (no QR). Dropping these also lets `xiao_s3`/`usb_stream`
   fall back to the **default partition** (no more `huge_app.csv`).
-- `laptopedge/simulate_device.py` → fakes a device over the WS server; the USB hub
+- `src/simulate_device.py` → fakes a device over the WS server; the USB hub
   has no WS server. Replace with a tiny "write `V <base64>`/`H <json>` to a
   loopback serial / pty" simulator if you want host-side tests without hardware.
 
 ### Tier C — keep
 - `firmware/src/cam_debug.cpp` + `tools/cam_serial_view.py` → the serial-JPEG
   reference this whole pivot is modeled on; keep as the aim/focus tool.
-- `laptopedge/receive.py` → still a handy human viewer (point it at the serial hub).
+- `src/receive.py` → still a handy human viewer (point it at the serial hub).
 - `device_hub.py` / `test_edge_bridge.py` → keep until WS is fully gone; the
   bridge logic they exercise is shared.
 - `firmware/src/camera_task.cpp`, `audio_task.cpp`, `servo_ctl.cpp`,

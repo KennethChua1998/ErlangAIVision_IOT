@@ -25,7 +25,7 @@ Each run:
    #define WS_PATH   "/"
    ```
 2. Build the emulation target: `pio run -e wokwi` (from `firmware/`).
-3. Start the receiver from the SentinelEdge_LaptopEdge repo (the edge tier): `python laptopedge/receive.py`.
+3. Start the receiver from the SentinelEdge_LaptopEdge repo (the edge tier): `python src/receive.py`.
 4. `F1` → `Wokwi: Start Simulator` (it picks up `firmware/wokwi.toml` + `diagram.json`).
 
 Expected: serial monitor shows boot + WiFi connect, the receiver prints `device connected` and 1 Hz health lines (`cam:0, mic:...` — no camera model, that's correct), and pressing `a`/`d` in the receiver window rotates the servo in the Wokwi diagram. Kill and restart the receiver to watch the firmware's reconnect logic.
@@ -35,10 +35,10 @@ The `wokwi` env builds the **XIAO S3 Sense pin profile** (our board) on a generi
 ## Python device simulator
 
 The Python device simulator now lives in the **SentinelEdge_LaptopEdge** repo
-(`laptopedge/simulate_device.py`), next to the receiver it feeds:
+(`src/simulate_device.py`), next to the receiver it feeds:
 
 ```
-cd laptopedge
+cd src
 python simulate_device.py                    # webcam + mic
 python simulate_device.py --synthetic --tone # no devices needed at all
 python simulate_device.py --video demo_videos/family_living_room_footage.mp4 --loop-video
