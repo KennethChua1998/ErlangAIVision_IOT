@@ -34,7 +34,7 @@ Health JSON fields:
 Pan semantics:
 - The servo does not jump: it slews at **2° per 20 ms** (≈100°/s), so a 90°→180° move takes ~0.9 s. Read progress from `pan` in the health frames.
 - Commands are fire-and-forget; there is no per-command ack. Confirmation = observing `pan` converge in health.
-- Rate limiting, max-pans-per-event, auto-home, and audit logging are **backend/relay responsibilities** (spec §6 guardrails) — the firmware deliberately stays dumb and obeys.
+- Rate limiting, max-pans-per-event, auto-home, and audit logging are **backend/relay responsibilities** (spec guardrails) — the firmware deliberately stays dumb and obeys.
 
 ## Sending a command from your own code
 
@@ -48,7 +48,7 @@ await ws.send(json.dumps({"cmd": "pan_delta", "delta": -15}))
 await ws.send(json.dumps({"cmd": "snapshot"}))
 ```
 
-Reference implementations: frame parsing in [receiver/receive.py](../receiver/receive.py) (`handler()`), command emission in the same file (`send_cmd()`), and a full device-side reference in [receiver/simulate_device.py](../receiver/simulate_device.py). Firmware truth: [firmware/src/protocol.h](../firmware/src/protocol.h) (framing) and `handleCommand()` in [firmware/src/net_ws.cpp](../firmware/src/net_ws.cpp) (commands).
+Reference implementations live in the SentinelEdge_LaptopEdge repo: frame parsing and command emission in `receive.py` (`handler()` and `send_cmd()`), and a full device-side reference in `simulate_device.py`. Firmware truth: [firmware/src/protocol.h](../firmware/src/protocol.h) (framing) and `handleCommand()` in [firmware/src/net_ws.cpp](../firmware/src/net_ws.cpp) (commands).
 
 ## Versioning / extension
 

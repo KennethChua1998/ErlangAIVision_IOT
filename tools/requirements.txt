@@ -1,8 +1,5 @@
-websockets>=12
 opencv-python>=4.8
 numpy>=1.24
-sounddevice>=0.4
-mcp>=1.2
 pyserial>=3.5
 # optional: cam_serial_view.py uses pyzbar for more robust QR decode if present,
 # else falls back to OpenCV's built-in detector.

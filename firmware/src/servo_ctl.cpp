@@ -50,7 +50,3 @@ void servoTick() {
 int servoPanAngle() { return panCurrentDeg; }
 
 int servoTiltAngle() { return tiltCurrentDeg; }
-
-int servoPanTargetAngle() { return panTargetDeg; }
-
-int servoTiltTargetAngle() { return tiltTargetDeg; }

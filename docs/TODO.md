@@ -1,28 +1,29 @@
 # Device Tier - Next Steps
 
-Roadmap for `SentinelEdge_IOT` (T1 firmware + T2 edge laptop bridge) toward the
-hackathon demo. Deadline is assumed to be around **July 9, 2026**; as of
-**June 26, 2026**, plan against roughly two weeks.
+Roadmap toward the hackathon demo, spanning two repos: **SentinelEdgeT1_ESP32**
+(T1 firmware, this repo) and **SentinelEdge_LaptopEdge** (T2 edge laptop bridge and
+device simulator, in `laptopedge/`). Deadline is assumed to be around
+**July 9, 2026**; as of **June 26, 2026**, plan against roughly two weeks.
 
-Companion docs: [USB_PIVOT_PLAN.md](USB_PIVOT_PLAN.md) (USB transport design),
+Companion docs: [USB_TRANSPORT.md](USB_TRANSPORT.md) (USB transport design),
 [PROTOCOL.md](PROTOCOL.md) (WiFi wire format), [SPEC.md](SPEC.md) (team spec).
 
 ## Where we are
 
 **Done**
 - USB-CDC streaming path is implemented: firmware `usb_stream` env +
-  `net_serial.cpp`; bridge `serial_hub.py` + `edge_bridge.py --serial-port`.
+  `net_serial.cpp` (T1); bridge `serial_hub.py` + `edge_bridge.py --serial-port`
+  (T2, `laptopedge/`).
 - `usb_stream` firmware compile is green.
-- Bridge loopback tests pass:
-  - `python receiver/test_edge_bridge.py`
-  - `python receiver/test_tools.py`
+- Bridge loopback tests pass (run from `SentinelEdge_LaptopEdge/laptopedge/`):
+  - `python test_edge_bridge.py`
+  - `python test_tools.py`
 - Bridge serial path has frame-integrity guardrails: truncated JPEGs are rejected
   and `[serial] frames good=... bad=...` is logged.
 - WiFi/QR path is kept as a fallback.
 - Backend (`SentinelEdge-Fullstack`) already has the edge relay endpoints the
   bridge needs: heartbeat, active config pull, command WebSocket, and frame
   stream WebSocket.
-- `SentinelEdge_IOT` git status is currently clean.
 
 **Not yet done / not yet validated**
 - Edge laptop setup has not been finalized as a repeatable demo runbook.
@@ -47,9 +48,9 @@ connection to the ESP32 and dials outbound to the backend. Do not assume this is
 already handled just because the bridge code exists.
 
 - Pick the actual demo laptop.
-- Install receiver dependencies:
+- Install bridge dependencies:
   ```powershell
-  cd SentinelEdge_IOT\receiver
+  cd SentinelEdge_LaptopEdge\laptopedge
   python -m pip install -r requirements.txt
   ```
 - Confirm serial ports before and after plugging in the ESP32:
@@ -83,12 +84,12 @@ and edge token source.
 
 - Flash the USB firmware:
   ```powershell
-  cd SentinelEdge_IOT\firmware
+  cd SentinelEdgeT1_ESP32\firmware
   pio run -e usb_stream -t upload
   ```
 - Run the bridge on the edge laptop:
   ```powershell
-  cd ..\receiver
+  cd SentinelEdge_LaptopEdge\laptopedge
   python edge_bridge.py --serial-port COMx
   ```
 - Watch the `[serial] frames good=... bad=... (...% dropped)` line.
@@ -185,7 +186,7 @@ only through localhost.
 
 - **Docs reconciliation:** add the USB serial line format (`V`/`S`/`H` + JSON
   downlink) to [PROTOCOL.md](PROTOCOL.md) as a second transport. Right now the
-  serial format lives mainly in [USB_PIVOT_PLAN.md](USB_PIVOT_PLAN.md).
+  serial format lives mainly in [USB_TRANSPORT.md](USB_TRANSPORT.md).
 - **VGA on USB:** once USB is stable, try `FRAMESIZE_VGA` for the `usb_stream`
   env for a sharper demo image.
 - **Audio:** deferred on USB. Skip unless the agent tier needs YAMNet input for
@@ -213,4 +214,13 @@ only through localhost.
 - **Port is exclusive.** Close `pio device monitor` before starting the bridge.
 - **COM port names can change.** Re-check after unplug/replug or reboot.
 - **One camera per laptop over USB.** Fine for the demo, but note the limitation.
+- **USB does not scale T1; WiFi WebSocket is what makes it scale.** USB is faster
+  and more reliable for a single camera on one laptop, so it is the right call for
+  the demo. It does not survive contact with a real deployment. Every USB camera is
+  physically tethered to its host by a cable. Picture this in a mall: covering the
+  space means one impractically long cable per camera, and several edge points turn
+  into a tangle of spaghetti cabling. WiFi WebSocket is the transport that scales,
+  because cameras dial in wirelessly from anywhere in range and many can connect to
+  one receiver at once. Keep the WiFi WebSocket path alive for that reason, even
+  though USB wins the single-laptop demo. Do not delete it as "dead code."
 - **Repo is in OneDrive.** Commit often and watch `git status`.

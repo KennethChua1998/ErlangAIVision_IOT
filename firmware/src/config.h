@@ -1,7 +1,5 @@
 #pragma once
 
-#define USB_SERVO_DEBUG 0  // 1 = USB servo calibration only; disables WiFi/camera/audio
-
 // drop to 10000000 if frames corrupt over jumper wires (Nano hand-wiring)
 #define XCLK_HZ            20000000
 #define CAM_FRAME_SIZE     FRAMESIZE_CIF   // 400x296: smoothness sweet spot. VGA(640x480) sat at the WiFi edge -> jitter

@@ -58,7 +58,7 @@ Camera streaming + WiFi TX bursts draw 300–400 mA with sharp spikes; the servo
 ## Bring-up order
 
 1. **Hello board** — flash, check serial: `psramFound()` true, PSRAM ≈ 8 MB (Nano) / 4 MB (ESP32-CAM). 0 means a broken env — stop and fix.
-2. **WiFi + WS** — health lines appear in `receive.py`; `a`/`d` pan commands log on serial; kill and restart the receiver to confirm reconnect.
+2. **WiFi + WS** — health lines appear in the edge-tier receiver (SentinelEdge_LaptopEdge); `a`/`d` pan commands log on serial; kill and restart the receiver to confirm reconnect.
 3. **Audio only** — clap test; ticking = chunk loss, constant offset/quiet = tune `AUDIO_GAIN_SHIFT` in `config.h` (I2S mics only — the XIAO's PDM mic needs no shift).
 4. **Camera only** — init must log OV2640 detected. Start at `XCLK_HZ=10000000` (~12 fps), then raise to 20 MHz (~25 fps). `cam_hal: EV-VSYNC-OVF` = overrun → lower quality/fps.
 5. **Combined** — target ≥20 fps QVGA, zero audio underruns over 5 min. Glass-to-glass latency: film a millisecond stopwatch on the laptop screen, compare displayed vs captured time (expect 150–300 ms).

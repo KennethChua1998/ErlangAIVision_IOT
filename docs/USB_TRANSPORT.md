@@ -1,4 +1,4 @@
-# USB-only Pivot Plan (hackathon path)
+# USB Transport (USB-CDC serial)
 
 **Goal:** drop WiFi entirely. The ESP32 connects to the laptop over its **USB cable**
 and streams frames over USB-CDC serial. Everything upstream of the laptop bridge
@@ -8,6 +8,11 @@ and streams frames over USB-CDC serial. Everything upstream of the laptop bridge
 > ("ESP32 is a WS client over WiFi"). That was a deliberate team decision — get
 > a thumbs-up from the team before deleting the WiFi layer. This doc describes
 > the USB path as an alternative, not a silent replacement.
+
+**Status (now implemented across two repos):** the T1 firmware (`usb_stream` env +
+`net_serial.cpp`) is in `SentinelEdgeT1_ESP32`; the bridge, hubs, and simulator are
+in `SentinelEdge_LaptopEdge/laptopedge/`, and the firmware debug viewers in the
+device repo's `tools/`.
 
 ## Why this is cheap
 
@@ -82,7 +87,7 @@ Implements the same symbols as `net_ws.cpp` so nothing else changes:
     PSRAM `ps_malloc`, drop frames that don't fit).
 - `netLoop()` — non-blocking read of incoming serial; on each complete `\n` line
   call the existing `handleCommand()` (lift/share it from `net_ws.cpp`).
-- `netEdgeToken()` — return empty (token now lives only in the bridge; see §4).
+- `netEdgeToken()` — return empty (token now lives only in the bridge; see section 4).
 
 ### New PlatformIO env: `usb_stream`
 
@@ -90,7 +95,7 @@ Implements the same symbols as `net_ws.cpp` so nothing else changes:
 [env:usb_stream]
 board = seeed_xiao_esp32s3
 board_build.arduino.memory_type = qio_opi
-board_build.partitions = huge_app.csv   ; or default — no quirc needed, see §5
+board_build.partitions = huge_app.csv   ; or default — no quirc needed, see section 5
 build_flags =
     ${env.build_flags}
     -DBOARD_HAS_PSRAM
@@ -119,7 +124,7 @@ USB env (no WiFi bottleneck).
 
 ## 3. Receiver / bridge changes (T2)
 
-### New file: `receiver/serial_hub.py` — a `DeviceHub` look-alike
+### New file: `laptopedge/serial_hub.py` — a `DeviceHub` look-alike
 
 Same public surface the bridge uses, backed by `pyserial` (already a dep of
 `cam_serial_view.py`):
@@ -225,21 +230,21 @@ pivot to *work* — it's cleanup.
 - `firmware/src/provisioning.cpp`, `provisioning.h` → QR provisioning only exists
   to get WiFi creds + receiver IP into NVS. USB needs neither.
 - `firmware/src/secrets.h`, `secrets.h.example` → WiFi creds + receiver IP.
-- `receiver/qr_gray_view.py` and the `qr_debug` PlatformIO env → QR-scan
+- `tools/qr_gray_view.py` and the `qr_debug` PlatformIO env → QR-scan
   debugging, irrelevant without provisioning.
 
 ### Tier B — remove only after deleting Tier A (they reference it)
 - `lib_deps`: `links2004/WebSockets` (firmware no longer dials WS) and
   `ESP32QRCodeReader` (no QR). Dropping these also lets `xiao_s3`/`usb_stream`
   fall back to the **default partition** (no more `huge_app.csv`).
-- `receiver/simulate_device.py` → fakes a device over the WS server; the USB hub
+- `laptopedge/simulate_device.py` → fakes a device over the WS server; the USB hub
   has no WS server. Replace with a tiny "write `V <base64>`/`H <json>` to a
   loopback serial / pty" simulator if you want host-side tests without hardware.
 
 ### Tier C — keep
-- `firmware/src/cam_debug.cpp` + `receiver/cam_serial_view.py` → the serial-JPEG
+- `firmware/src/cam_debug.cpp` + `tools/cam_serial_view.py` → the serial-JPEG
   reference this whole pivot is modeled on; keep as the aim/focus tool.
-- `receiver/receive.py` → still a handy human viewer (point it at the serial hub).
+- `laptopedge/receive.py` → still a handy human viewer (point it at the serial hub).
 - `device_hub.py` / `test_edge_bridge.py` → keep until WS is fully gone; the
   bridge logic they exercise is shared.
 - `firmware/src/camera_task.cpp`, `audio_task.cpp`, `servo_ctl.cpp`,
@@ -254,21 +259,21 @@ pivot to *work* — it's cleanup.
 ## 6. Build & demo order
 
 1. **Firmware:** add `net_serial.cpp` + `usb_stream` env → `pio run -e usb_stream -t upload`.
-2. **Sanity:** `python receiver/cam_serial_view.py --port COMx` style check — confirm
+2. **Sanity:** `python tools/cam_serial_view.py --port COMx` style check — confirm
    `V `/`H ` lines arrive (you can temporarily reuse the viewer or just `pio device monitor`).
 3. **Bridge:** add `serial_hub.py` + `--serial-port` → `python edge_bridge.py --serial-port COMx --edge-token <tok>`.
 4. **Diagnostic:** open `http://localhost:8766/health` → expect `device_connected:true, has_frame:true`.
 5. **Local view:** open `http://localhost:8766/video.mjpg` in a browser.
-6. **Frontend:** point it at the chosen source (§4) and confirm.
+6. **Frontend:** point it at the chosen source (section 4) and confirm.
 7. **Commands:** trigger a pan from the app/backend → bridge writes the JSON line
    → firmware pans. Confirm via `pan` in the health line.
 
 ## 7. Risks / watch-list
 
-- **Serial write interleaving** corrupting frames — the §1 mutex is mandatory.
+- **Serial write interleaving** corrupting frames — the section 1 mutex is mandatory.
 - **COM port name** differs per machine/reboot (Windows `COMx`); make it a CLI arg.
 - **One reader at a time:** the serial port is exclusive — `pio device monitor`
   and the bridge can't both hold it. Close the monitor before starting the bridge.
-- **Edge token** must now be passed to the bridge explicitly (§3).
+- **Edge token** must now be passed to the bridge explicitly (section 3).
 - **Single device per laptop** (one USB) — fine for the demo, but it removes the
   "any number of cameras dial in" property of the WS server. Note for the team.
