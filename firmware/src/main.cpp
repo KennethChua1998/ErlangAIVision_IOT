@@ -63,16 +63,14 @@ void setup() {
 }
 
 void loop() {
-  static uint32_t lastServo = 0, lastHealth = 0, lastBlink = 0;
+  static uint32_t lastHealth = 0, lastBlink = 0;
   static bool blink = false;
   uint32_t now = millis();
 
   netLoop();
 
-  if (now - lastServo >= 20) {
-    lastServo = now;
-    servoTick();
-  }
+  // Servo slew is driven by a dedicated esp_timer (see servoBegin), not from here,
+  // so its 20 ms cadence is immune to camera/streaming load on core 1.
 
   if (now - lastHealth >= HEALTH_PERIOD_MS) {
     lastHealth = now;

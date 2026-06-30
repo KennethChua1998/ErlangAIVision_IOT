@@ -1,5 +1,6 @@
 #include "servo_ctl.h"
 #include <Arduino.h>
+#include <esp_timer.h>
 #include "boards.h"
 #include "config.h"
 
@@ -11,6 +12,13 @@ static int panTargetDeg = SERVO_HOME_DEG;
 static int panCurrentDeg = SERVO_HOME_DEG;
 static int tiltTargetDeg = SERVO_HOME_DEG;
 static int tiltCurrentDeg = SERVO_HOME_DEG;
+
+// Drive the slew from a dedicated esp_timer (runs in the high-priority esp_timer
+// task, not loop()), so a 20 ms tick is guaranteed even when the camera task
+// saturates core 1. Targets are plain 32-bit ints set from the command handler;
+// a torn read just yields the old-or-new target, both valid -> no lock needed.
+static esp_timer_handle_t servoTimer = nullptr;
+static void servoTimerCb(void *) { servoTick(); }
 
 static void writeDeg(uint8_t channel, int deg) {
   uint32_t us = 500 + (uint32_t)deg * 1900 / 180;  // 500-2400 us
@@ -32,6 +40,13 @@ void servoBegin() {
   ledcAttachPin(SERVO_Y_PIN, SERVO_Y_LEDC_CH);
   writeDeg(SERVO_X_LEDC_CH, panCurrentDeg);
   writeDeg(SERVO_Y_LEDC_CH, SERVO_TILT_INVERT ? 180 - tiltCurrentDeg : tiltCurrentDeg);
+
+  esp_timer_create_args_t targs = {};
+  targs.callback = &servoTimerCb;
+  targs.name = "servo";
+  if (esp_timer_create(&targs, &servoTimer) == ESP_OK) {
+    esp_timer_start_periodic(servoTimer, 20000);  // 20 ms == SERVO_STEP_DEG/tick
+  }
 }
 
 void servoSetPanTarget(int deg) { panTargetDeg = constrain(deg, SERVO_PAN_MIN_DEG, SERVO_PAN_MAX_DEG); }

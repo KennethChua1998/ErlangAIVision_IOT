@@ -9,8 +9,8 @@
 
 // sensor tuning applied post-init (see cameraTaskStart). A/B these for image quality.
 #define CAM_GAINCEILING    GAINCEILING_4X  // higher = brighter low-light, more noise (2X..128X)
-#define CAM_VFLIP          0          // 1 to flip vertically (depends on how the module is mounted)
-#define CAM_HMIRROR        0          // 1 to mirror horizontally
+#define CAM_VFLIP          1          // 180-degree source rotation: vertical flip + horizontal mirror
+#define CAM_HMIRROR        1          // 180-degree source rotation: vertical flip + horizontal mirror
 
 #define NET_VIDEO_SEND_WAIT_MS 0      // never wait behind audio/health; drop stale live frames
 #define NET_AUDIO_SEND_WAIT_MS 2
