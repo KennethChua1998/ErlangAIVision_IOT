@@ -1,77 +1,83 @@
-# SentinelEdge T1 — ESP32 Device Tier
+# Erlang AI Vision — IoT Camera
 
-Firmware that streams live video and audio from an ESP32 camera board to a laptop over a single WebSocket, with low latency. The same socket carries pan-servo commands, on-demand snapshots, and a once-per-second health heartbeat. The ESP32 is the WebSocket client; the laptop is the server.
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) [![PlatformIO](https://img.shields.io/badge/PlatformIO-ESP32-orange.svg)](firmware/platformio.ini)
 
-This repo is the device tier of **SentinelEdge**, a runtime-configurable surveillance system built for the Qwen Cloud Global AI Hackathon (Track 5). The full team spec is in [docs/SPEC.md](docs/SPEC.md).
+The physical perception and actuation tier of **Erlang AI Vision**, built by **Littlebois Team** for the Qwen Global Hackathon EdgeAgent track. An ESP32-S3 camera streams evidence to a laptop edge agent and executes guarded pan, tilt, and snapshot actions chosen by local or cloud Qwen workflows.
 
-## How it fits into the system
+> **Demo placeholder:** add `docs/assets/iot-camera-demo.gif` before submission.
 
-```
-ESP32 (T1) ──dials──▶ edge laptop (T2) ──dials──▶ cloud backend (T3) ◀── web/mobile app (T4)
- this repo            YOLO/YAMNet +              Qwen-Agent + MCP        agent CRUD,
-                      local Qwen triage,         (qwen3-vl-plus),        live view,
-                      command relay              OSS, alerts             pan buttons
-```
+## Judge snapshot
 
-- The device stays on the LAN and opens **one** outbound WebSocket to the laptop. It is never exposed to the Internet.
-- Pan commands may come from the mobile app, from the cloud model's `pan_camera` tool, or from the laptop itself. They all pass through the laptop's relay onto the same socket. The firmware does not know or care who sent a command.
-- The firmware is deliberately simple: no rate limiting, no auth, no audit log. Those guardrails belong to the laptop relay and the backend.
+- **Perceive:** JPEG video, microphone audio, and health telemetry.
+- **Reason:** fast local detection and Qwen triage on LaptopEdge; Qwen Cloud escalation for selected events.
+- **Act:** agent-selected pan, tilt, and snapshot commands reach the physical camera.
+- **Private and resilient:** continuous media stays on LAN/USB, and local monitoring/control survives cloud loss.
 
-Note: the spec still describes an older HTTP-based device API. The protocol actually implemented is the WebSocket contract in [docs/PROTOCOL.md](docs/PROTOCOL.md) — code against that.
+~~~mermaid
+flowchart LR
+ I[ESP32-S3 camera<br/>this repo] <-->|Wi-Fi WS or USB-CDC| E[LaptopEdge<br/>models + local Qwen]
+ E <-->|selected evidence/actions| C[Fullstack<br/>Qwen Cloud + Alibaba Cloud]
+ C <-->|events/control| U[Web app]
+~~~
 
-## Supported boards
+## As built
 
-One codebase; pick a board at build time with `pio run -e <env>`.
+- Default XIAO ESP32-S3 Sense target plus Nano ESP32, ESP32-CAM, Wokwi, and diagnostic environments.
+- Wi-Fi: QR/NVS provisioning, JPEG video, PCM audio, health, snapshots, reconnect, and commands.
+- USB-CDC: JPEG video, snapshots, health, and JSON commands without Wi-Fi.
+- Smooth bounded dual-servo pan/tilt and shared command parsing.
 
-| env | board | notes |
-|---|---|---|
-| `xiao_s3` | **Seeed XIAO ESP32-S3 Sense (our board)** | default env; camera and mic onboard, only the servo needs wiring |
-| `wokwi` | Wokwi emulator | no hardware needed; see [docs/SIMULATION.md](docs/SIMULATION.md) |
-| `nano_esp32` | Arduino Nano ESP32 | fallback; camera must be hand-wired, see [docs/WIRING.md](docs/WIRING.md) |
-| `esp32cam` | AI-Thinker ESP32-CAM | fallback; flash via USB-TTL adapter (GPIO0 to GND) |
+## Hardware quick start
 
-## Quickstart
+1. Connect pan signal to **GPIO2 / D1** and tilt to **GPIO4 / D3**.
+2. Power servos from stable 5 V, join grounds, and add at least 470 µF across the servo rail.
+3. For fixed development credentials, copy `firmware/include/secrets.example.h` to `firmware/include/secrets.h`; never commit it.
+4. Build and upload:
 
-**1. Flash the firmware:**
-
-```
+~~~powershell
 cd firmware
-copy src\secrets.h.example src\secrets.h   # optional fallback (Wokwi / no-QR builds)
-pio run -t upload                          # defaults to xiao_s3
-```
+pio run -e xiao_s3 -t upload
+pio device monitor
+~~~
 
-**QR provisioning (no secrets.h editing for Wi-Fi):** on first boot with no
-saved config the device enters **pairing mode** and scans the QR shown by the
-app (**Cameras → Add camera**). The QR carries Wi-Fi SSID/password + the
-receiver (laptop) IP + port `8765` + the camera edge token; the device saves it to NVS and reboots into
-stream mode. Hold the **BOOT button at reset** to wipe the saved config and
-re-pair. `secrets.h` remains the fallback when nothing is provisioned (and for
-Wokwi, which has no camera). Provisioning pulls in `ArduinoJson` +
-`ESP32QRCodeReader` and uses the `huge_app` partition (see `platformio.ini`).
+Current limits are pan **0–180°** and tilt **60–140°**; tilt is inverted for the current bracket.
 
-**2. No hardware yet?** Two options:
+> **Wiring placeholder:** add `docs/assets/iot-camera-wiring.jpg`. See [WIRING.md](docs/WIRING.md).
 
-- **Wokwi** (`pio run -e wokwi` plus the Wokwi VS Code extension) runs the real C++ firmware in an emulator: WiFi, the wire protocol, health frames, and pan commands moving a virtual servo. See [docs/SIMULATION.md](docs/SIMULATION.md).
-- **Device simulator** — `simulate_device.py` speaks the same wire protocol from the laptop webcam, a synthetic scene, or a video clip. It lives in the **SentinelEdge_LaptopEdge** repo, next to the receiver it feeds.
+## Build targets
 
-## Receiving, controlling, and testing the stream
+| Environment | Purpose |
+|---|---|
+| `xiao_s3` | default XIAO Wi-Fi build |
+| `usb_stream` | XIAO USB-CDC build |
+| `nano_esp32`, `esp32cam` | fallback boards |
+| `wokwi` | real firmware logic without camera/audio |
+| `cam_debug`, `qr_debug` | focused diagnostics |
 
-The receiver, bridge, command relay, MCP agent tools, and the device simulator all
-live in the sibling **SentinelEdge_LaptopEdge** repo — the T2 edge tier. The ESP32
-dials into it at `ws://<laptop-ip>:8765/`; pan, tilt, and snapshot commands ride
-back down the same socket. The bridge also serves a local MJPEG preview on `:8766`
-and forwards frames to the backend. See that repo for the receiver, the agent and
-MCP tools, the no-hardware simulator loop, and the USB transport design.
+Run builds from `firmware/`.
 
-## Wire protocol
+## No-hardware demo
 
-Everything rides one socket.
+- Wokwi validates real C++ boot, reconnect, commands, health, LED, and virtual-servo paths. See [SIMULATION.md](docs/SIMULATION.md).
+- LaptopEdge's `src/transport/simulate_device.py` produces protocol-compatible synthetic media and responds to camera commands.
 
-- **Uplink (binary):** `[1B type][4B uint32 LE timestamp_ms][payload]`
-  Types: `0x01` JPEG frame · `0x02` PCM audio chunk (20 ms, 640 B, int16 mono 16 kHz) · `0x03` health JSON · `0x04` snapshot JPEG
-- **Downlink (text JSON):** `{"cmd":"pan","angle":0-180}` · `{"cmd":"pan_delta","delta":±deg}` · `{"cmd":"snapshot"}`
+## Transport
 
-The full contract (framing, health fields, pan semantics, code examples) is in [docs/PROTOCOL.md](docs/PROTOCOL.md).
-Bring-up order, latency tuning, and failure modes are in [docs/WIRING.md](docs/WIRING.md).
+| Path | Uplink | Downlink | Provisioning |
+|---|---|---|---|
+| Wi-Fi WebSocket | video, audio, health, snapshot | pan/tilt absolute or relative, snapshot | QR/NVS or development secrets |
+| USB-CDC | video, health, snapshot | same JSON commands | host selects serial device |
 
+LaptopEdge/backend owns authentication, authorization, rate limits, audit, and cloud credentials. Do not expose the local receiver publicly.
 
+## Docs and repositories
+
+- [System specification](docs/SPEC.md) · [Protocol](docs/PROTOCOL.md) · [Wiring](docs/WIRING.md) · [Simulation](docs/SIMULATION.md) · [USB](docs/USB_TRANSPORT.md) · [Checklist](docs/TODO.md)
+- [LaptopEdge](https://github.com/KennethChua1998/SentinelEdge_LaptopEdge)
+- [Fullstack](https://github.com/nickyui99/erlang-ai-vision-fullstack)
+
+Known gaps: final dual-servo hardware validation, final demo visuals, and USB audio (intentionally deferred). Wokwi does not emulate camera/audio.
+
+## License
+
+[MIT](LICENSE), copyright © 2026 Littlebois Team.
