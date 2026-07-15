@@ -75,19 +75,7 @@ void loop() {
   if (now - lastHealth >= HEALTH_PERIOD_MS) {
     lastHealth = now;
     char js[384];
-    const String &edgeToken = netEdgeToken();
-    int n = edgeToken.length() > 0
-        ? snprintf(js, sizeof(js),
-            "{\"rssi\":%d,\"fps\":%lu,\"uptime\":%lu,\"pan\":%d,\"tilt\":%d,\"heap\":%lu,\"psram\":%lu,\"cam\":%d,\"mic\":%d,\"edge_token\":\"%s\"}",
-            WiFi.RSSI(), (unsigned long)cameraTakeFpsCount(), (unsigned long)(now / 1000),
-            servoPanAngle(), servoTiltAngle(), (unsigned long)ESP.getFreeHeap(), (unsigned long)ESP.getFreePsram(),
-            (int)cameraOk(), (int)audioOk(), edgeToken.c_str())
-        : snprintf(js, sizeof(js),
-            "{\"rssi\":%d,\"fps\":%lu,\"uptime\":%lu,\"pan\":%d,\"tilt\":%d,\"heap\":%lu,\"psram\":%lu,\"cam\":%d,\"mic\":%d}",
-            WiFi.RSSI(), (unsigned long)cameraTakeFpsCount(), (unsigned long)(now / 1000),
-            servoPanAngle(), servoTiltAngle(), (unsigned long)ESP.getFreeHeap(), (unsigned long)ESP.getFreePsram(),
-            (int)cameraOk(), (int)audioOk());
-    netSendFrame(FRAME_HEALTH, (const uint8_t *)js, n, NET_HEALTH_SEND_WAIT_MS);
+    int n = snprintf(js, sizeof(js),`r`n        "{\"rssi\":%d,\"fps\":%lu,\"uptime\":%lu,\"pan\":%d,\"tilt\":%d,\"heap\":%lu,\"psram\":%lu,\"cam\":%d,\"mic\":%d}",`r`n        WiFi.RSSI(), (unsigned long)cameraTakeFpsCount(), (unsigned long)(now / 1000),`r`n        servoPanAngle(), servoTiltAngle(), (unsigned long)ESP.getFreeHeap(), (unsigned long)ESP.getFreePsram(),`r`n        (int)cameraOk(), (int)audioOk());`r`n    if (n < 0) n = 0;`r`n    if (n >= (int)sizeof(js)) n = sizeof(js) - 1;`r`n    netSendFrame(FRAME_HEALTH, (const uint8_t *)js, n, NET_HEALTH_SEND_WAIT_MS);
   }
 
 #if defined(USB_STREAM)
