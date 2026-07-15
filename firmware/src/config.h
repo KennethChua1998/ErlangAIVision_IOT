@@ -2,10 +2,19 @@
 
 // drop to 10000000 if frames corrupt over jumper wires (Nano hand-wiring)
 #define XCLK_HZ            20000000
+#ifdef USB_STREAM
+// USB-CDC has the headroom WiFi lacked: VGA gives the edge triage model its full
+// 640px keyframe (CIF 400x296 is below the VLM's useful floor). ~15 fps keeps the
+// base64 uplink inside the CDC budget; quality 14 offsets the 2.6x pixel growth.
+#define CAM_FRAME_SIZE     FRAMESIZE_VGA   // 640x480
+#define CAM_JPEG_QUALITY   14         // 0(best)-63(worst)
+#define CAM_FRAME_INTERVAL_MS 66      // ~15 fps cap; stale frames are dropped under contention
+#else
 #define CAM_FRAME_SIZE     FRAMESIZE_CIF   // 400x296: smoothness sweet spot. VGA(640x480) sat at the WiFi edge -> jitter
 #define CAM_JPEG_QUALITY   12         // 0(best)-63(worst); was 16. Lower = sharper + larger frame
-#define CAM_FB_COUNT       2          // >=2 so GRAB_LATEST double-buffers: sensor DMAs frame N+1 while N is sent
 #define CAM_FRAME_INTERVAL_MS 33      // ~30 fps cap; stale frames are dropped under contention
+#endif
+#define CAM_FB_COUNT       2          // >=2 so GRAB_LATEST double-buffers: sensor DMAs frame N+1 while N is sent
 
 // sensor tuning applied post-init (see cameraTaskStart). A/B these for image quality.
 #define CAM_GAINCEILING    GAINCEILING_4X  // higher = brighter low-light, more noise (2X..128X)
