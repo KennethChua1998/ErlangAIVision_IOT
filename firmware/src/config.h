@@ -23,8 +23,10 @@
 
 #define HEALTH_PERIOD_MS   1000
 #define SERVO_HOME_DEG     90
-#define SERVO_PAN_MIN_DEG  0
-#define SERVO_PAN_MAX_DEG  180
+// Pan kept 15 deg off each mechanical hard stop (0/180) so the servo never stalls
+// or strains at its travel limits. Matches backend/edge/app clamps.
+#define SERVO_PAN_MIN_DEG  15
+#define SERVO_PAN_MAX_DEG  165
 #define SERVO_TILT_MIN_DEG 60
 #define SERVO_TILT_MAX_DEG 140
 #define SERVO_STEP_DEG     2         // per 20 ms tick
