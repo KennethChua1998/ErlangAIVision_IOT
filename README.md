@@ -4,7 +4,7 @@
 
 The physical perception and actuation tier of **Erlang AI Vision**, built by **Littlebois Team** for the Qwen Global Hackathon EdgeAgent track. An ESP32-S3 camera streams evidence to a laptop edge agent and executes guarded pan, tilt, and snapshot actions chosen by local or cloud Qwen workflows.
 
-> **Demo placeholder:** add `docs/assets/iot-camera-demo.gif` before submission.
+The physical-device path can also be evaluated without hardware through the [Wokwi and protocol simulation options](#no-hardware-demo).
 
 ## Judge snapshot
 
@@ -42,7 +42,7 @@ pio device monitor
 
 Current limits are pan **0–180°** and tilt **60–140°**; tilt is inverted for the current bracket.
 
-> **Wiring placeholder:** add `docs/assets/iot-camera-wiring.jpg`. See [WIRING.md](docs/WIRING.md).
+See [Wiring and power](docs/WIRING.md) for pin assignments, servo power requirements, movement limits, and bring-up checks.
 
 ## Build targets
 
@@ -73,10 +73,10 @@ LaptopEdge/backend owns authentication, authorization, rate limits, audit, and c
 ## Docs and repositories
 
 - [System specification](docs/SPEC.md) · [Protocol](docs/PROTOCOL.md) · [Wiring](docs/WIRING.md) · [Simulation](docs/SIMULATION.md) · [USB](docs/USB_TRANSPORT.md) · [Checklist](docs/TODO.md)
-- [LaptopEdge](https://github.com/KennethChua1998/SentinelEdge_LaptopEdge)
+- [LaptopEdge](https://github.com/KennethChua1998/ErlangAIVision_LaptopEdge)
 - [Fullstack](https://github.com/nickyui99/erlang-ai-vision-fullstack)
 
-Known gaps: final dual-servo hardware validation, final demo visuals, and USB audio (intentionally deferred). Wokwi does not emulate camera/audio.
+Known gaps: final dual-servo hardware validation and USB audio (intentionally deferred). Wokwi does not emulate camera/audio.
 
 ## License
 

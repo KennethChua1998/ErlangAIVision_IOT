@@ -73,4 +73,4 @@ Judge-visible metrics: device FPS/RSSI/uptime/heap/PSRAM/camera/mic and position
 
 **Remaining:** final dual-servo USB hardware validation, demo GIF/photo, deployment recording, and optional USB audio.
 
-Repositories: [LaptopEdge](https://github.com/KennethChua1998/SentinelEdge_LaptopEdge) · [Fullstack](https://github.com/nickyui99/erlang-ai-vision-fullstack). Source is authoritative if docs diverge. Licensed under [MIT](../LICENSE).
+Repositories: [LaptopEdge](https://github.com/KennethChua1998/ErlangAIVision_LaptopEdge) · [Fullstack](https://github.com/nickyui99/erlang-ai-vision-fullstack). Source is authoritative if docs diverge. Licensed under [MIT](../LICENSE).
